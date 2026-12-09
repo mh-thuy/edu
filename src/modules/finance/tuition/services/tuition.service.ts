@@ -18,6 +18,10 @@ import {
 } from "@/modules/finance/tuition/utils/tuition-status";
 import { getVietnamDayStart } from "@/lib/vietnam-time";
 import { getTuitionFeeAmountEditBlock } from "@/modules/finance/tuition/utils/tuition-amount-edit";
+import {
+  getInheritedExemptionReason,
+  getPreviousBillingPeriod,
+} from "@/modules/finance/tuition/utils/tuition-exemption";
 
 const feeInclude = {
   student: true,
@@ -369,13 +373,22 @@ export class TuitionService {
           AND billing_type = 'MONTHLY'::tuition_fee_billing_type
         FOR UPDATE
       `);
-      const existingFee = await tx.tuitionFee.findFirst({
+      const previousPeriod = getPreviousBillingPeriod(
+        data.billingYear,
+        data.billingMonth,
+      );
+      const periodsToRead = [
+        { billingYear: data.billingYear, billingMonth: data.billingMonth },
+        ...(options.previousMonthExemption === undefined
+          ? [previousPeriod]
+          : []),
+      ];
+      const periodFees = await tx.tuitionFee.findMany({
         where: {
           studentId: data.studentId,
           classId: data.classId,
-          billingYear: data.billingYear,
-          billingMonth: data.billingMonth,
           billingType: TuitionFeeBillingType.MONTHLY,
+          OR: periodsToRead,
         },
         include: {
           items: { select: { classSubjectId: true, displayOrder: true } },
@@ -389,6 +402,17 @@ export class TuitionService {
           },
         },
       });
+      const existingFee = periodFees.find(
+        (fee) =>
+          fee.billingYear === data.billingYear &&
+          fee.billingMonth === data.billingMonth,
+      );
+      const priorMonthFee = periodFees.find(
+        (fee) =>
+          fee.billingYear === previousPeriod.billingYear &&
+          fee.billingMonth === previousPeriod.billingMonth &&
+          fee.status === TuitionFeeStatus.EXEMPTED,
+      );
       const billedSubjectIds = new Set(
         (existingFee?.items ?? [])
           .map((item) => item.classSubjectId)
@@ -448,28 +472,17 @@ export class TuitionService {
         ? new Date(enrollment.class.endDate)
         : null;
       const dueDate = classEnd && classEnd < periodEnd ? classEnd : periodEnd;
-      const previousPeriodDate = new Date(
-        Date.UTC(data.billingYear, data.billingMonth - 2, 1),
-      );
       const priorMonthExemption =
         options.previousMonthExemption !== undefined
           ? options.previousMonthExemption
-          : await tx.tuitionFee.findFirst({
-              where: {
-                studentId: data.studentId,
-                classId: data.classId,
-                billingYear: previousPeriodDate.getUTCFullYear(),
-                billingMonth: previousPeriodDate.getUTCMonth() + 1,
-                billingType: TuitionFeeBillingType.MONTHLY,
-                status: TuitionFeeStatus.EXEMPTED,
-              },
-              select: { exemptionReason: true },
-            });
+          : priorMonthFee
+            ? { reason: priorMonthFee.exemptionReason }
+            : null;
       const previousMonthExemption = existingFee ? null : priorMonthExemption;
-      const exemptionReason = previousMonthExemption
-        ? previousMonthExemption.reason ??
-          "Kế thừa miễn học phí từ tháng trước"
-        : null;
+      const exemptionReason = getInheritedExemptionReason(
+        previousMonthExemption ? TuitionFeeStatus.EXEMPTED : null,
+        previousMonthExemption?.reason ?? null,
+      );
       const nextDisplayOrder = existingFee
         ? Math.max(-1, ...existingFee.items.map((item) => item.displayOrder)) +
           1
@@ -608,8 +621,9 @@ export class TuitionService {
       const periodEnd = new Date(
         Date.UTC(period.billingYear, period.billingMonth, 0),
       );
-      const previousPeriodDate = new Date(
-        Date.UTC(period.billingYear, period.billingMonth - 2, 1),
+      const previousPeriod = getPreviousBillingPeriod(
+        period.billingYear,
+        period.billingMonth,
       );
       if (
         (classData.startDate && classData.startDate > periodEnd) ||
@@ -677,8 +691,8 @@ export class TuitionService {
             where: {
               classId,
               studentId: { in: enrollments.map((enrollment) => enrollment.studentId) },
-              billingYear: previousPeriodDate.getUTCFullYear(),
-              billingMonth: previousPeriodDate.getUTCMonth() + 1,
+              billingYear: previousPeriod.billingYear,
+              billingMonth: previousPeriod.billingMonth,
               billingType: TuitionFeeBillingType.MONTHLY,
               status: TuitionFeeStatus.EXEMPTED,
             },
