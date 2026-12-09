@@ -1938,7 +1938,7 @@ export async function getClassStudentsPage(
       AND tf.billing_year = ${period.year}
       AND tf.billing_month = ${period.month}
   `;
-  // Nợ các kỳ khác đã đến hạn (không gồm kỳ đang xem và kỳ tương lai).
+  // Nợ các kỳ trước kỳ đang xem và đã đến hạn (kỳ sau kỳ đang xem không tính).
   const [nowYear, nowMonth] = getVietnamMonth().split("-").map(Number);
   const otherPeriodFees = students.length
     ? await prisma.tuitionFee.findMany({
@@ -1947,10 +1947,19 @@ export async function getClassStudentsPage(
           enrollmentId: { in: students.map((student) => student.id) },
           billingType: "MONTHLY",
           status: { in: ["UNPAID", "PARTIAL", "OVERDUE"] },
-          NOT: feePeriodWhere,
-          OR: [
-            { billingYear: { lt: nowYear } },
-            { billingYear: nowYear, billingMonth: { lte: nowMonth } },
+          AND: [
+            {
+              OR: [
+                { billingYear: { lt: period.year } },
+                { billingYear: period.year, billingMonth: { lt: period.month } },
+              ],
+            },
+            {
+              OR: [
+                { billingYear: { lt: nowYear } },
+                { billingYear: nowYear, billingMonth: { lte: nowMonth } },
+              ],
+            },
           ],
         },
         select: {
