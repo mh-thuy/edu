@@ -491,6 +491,12 @@ Không tự động tạo học phí khi enrollment được tạo hoặc đăng
 
 Học phí được tạo qua thao tác riêng và phải tham chiếu đến enrollment hiện có. Enrollment không có học phí vẫn là enrollment hợp lệ.
 
+Khi tạo học phí MONTHLY cho một học viên/lớp, nếu khoản phí của tháng liền
+trước đang `EXEMPTED` thì khoản phí tháng mới cũng được tạo `EXEMPTED` và kế
+thừa lý do miễn. Quy tắc này áp dụng cho cả tạo riêng học viên và tạo theo lớp;
+nếu tháng trước không có khoản phí hoặc khoản phí không ở trạng thái `EXEMPTED`
+thì tạo theo quy tắc hiện hành. Việc kế thừa phải được ghi trong audit log.
+
 ## 8.6 Monthly Full-Month Tuition
 
 Mức `ClassSubject.tuitionFee` là học phí chuẩn của một tháng. Khi tạo phí tháng, backend tính trọn mức phí cho từng môn đang đăng ký; không chia theo số buổi, số ngày hoặc ngày đăng ký.

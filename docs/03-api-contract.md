@@ -773,6 +773,10 @@ Tạo tuition_fee và tuition_fee_items trong một transaction
 Ghi audit log
 ```
 
+Nếu khoản học phí MONTHLY của cùng học viên/lớp ở tháng liền trước có trạng thái
+`EXEMPTED`, khoản phí mới được tạo `EXEMPTED` và kế thừa lý do miễn; trường hợp
+khác tạo theo trạng thái mặc định hiện hành.
+
 Lớp phải ở trạng thái `ACTIVE`. Kỳ `month` phải nằm trong thời gian của lớp;
 không giới hạn theo ngày đăng ký hoặc tái đăng ký của học viên. Lớp chưa ACTIVE
 hoặc kỳ nằm ngoài thời gian lớp trả `409 Conflict`.
@@ -829,6 +833,9 @@ POST /api/classes/{classId}/tuition-fees?month=YYYY-MM
 ```
 
 API chỉ tạo học phí, chưa tạo payment batch và chưa xuất thông báo. Mỗi môn ACTIVE được tính trọn mức `ClassSubject.tuitionFee` của tháng; enrollment được tạm nghỉ trong kỳ sẽ được bỏ qua.
+Khoản phí tháng mới kế thừa trạng thái `EXEMPTED` và lý do từ phí tháng liền
+trước của cùng học viên/lớp; trạng thái tháng trước khác hoặc không có phí thì
+tạo khoản mới theo mặc định hiện hành.
 Học viên vi phạm quy tắc tạo học phí được bỏ qua và trả về trong `failed` (xem mục 18).
 Kỳ yêu cầu chỉ cần nằm trong thời gian của lớp; không phụ thuộc ngày đăng ký hoặc
 ngày tái đăng ký của học viên. Lớp phải ở trạng thái `ACTIVE`; lớp `DRAFT`,
