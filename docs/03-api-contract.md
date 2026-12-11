@@ -841,6 +841,44 @@ Kỳ yêu cầu chỉ cần nằm trong thời gian của lớp; không phụ th
 ngày tái đăng ký của học viên. Lớp phải ở trạng thái `ACTIVE`; lớp `DRAFT`,
 `COMPLETED` hoặc `CANCELLED` trả `409 Conflict`.
 
+## 19.1.4.1 Điều chỉnh học phí đã phát hành QR
+
+```http
+POST /api/tuition-fees/{id}/adjust
+```
+
+Request:
+
+```json
+{
+  "version": 3,
+  "reason": "Giảm học phí theo thỏa thuận",
+  "reissueBatch": true,
+  "change": { "action": "UPDATE_AMOUNT", "discountAmount": 100000 }
+}
+```
+
+`change` là một trong `{ "action": "UPDATE_AMOUNT", discountAmount?, additionalAmount?, dueDate?, note? }`
+(phải có ít nhất một trường) hoặc `{ "action": "EXEMPT" }`. `reissueBatch` mặc định `true`.
+
+Response:
+
+```json
+{
+  "success": true,
+  "data": {
+    "fee": { "id": "uuid", "feeNo": "HP-202612-000001", "status": "UNPAID", "finalAmount": "300000", "version": 4 },
+    "cancelledBatchNo": "PB-20261207-182955",
+    "newBatch": { "id": "uuid", "batchNo": "PB-20261211-000001", "totalAmount": "700000" }
+  }
+}
+```
+
+Nếu khoản không nằm trong đợt `PENDING` thì hành vi như sửa/miễn thông thường
+(`cancelledBatchNo` và `newBatch` là `null`). Hủy đợt, sửa khoản và tạo đợt mới
+chạy trong một transaction. `409 CONFLICT`: `VERSION_CONFLICT`; đợt đã ghép sao
+kê; khoản đã có payment `SUCCESS`; đợt không phải `BANK_TRANSFER`.
+
 ## 19.1.5 API cũ tạo thông báo chuyển khoản theo lớp
 
 ```http
