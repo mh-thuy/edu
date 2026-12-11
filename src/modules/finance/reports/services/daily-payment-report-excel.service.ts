@@ -266,7 +266,7 @@ export async function buildDailyPaymentReportExcel(report: DailyPaymentReport): 
 
   workbook.calcProperties.fullCalcOnLoad = true;
   sheet.views = [{ state: "frozen", ySplit: 4 }];
-  sheet.autoFilter = { from: "A4", to: `G${lastDataRow}` };
+  sheet.autoFilter = { from: "A4", to: `H${lastDataRow}` };
   sheet.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printArea: `A1:H${statusRow}` };
 
   const detail = workbook.addWorksheet("Chi tiết giao dịch");

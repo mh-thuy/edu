@@ -53,10 +53,34 @@ function formatMethod(method: string) {
   return method === "CASH" ? "Tiền mặt" : method === "BANK_TRANSFER" ? "Chuyển khoản" : method;
 }
 
-type DailyPaymentReportAccumulator = Omit<DailyPaymentReportRow, "total" | "studentNames"> & {
+export type DailyPaymentReportAccumulator = Omit<DailyPaymentReportRow, "total" | "studentNames"> & {
   total: Prisma.Decimal;
   studentNames: Set<string>;
 };
+
+type ReportItem = {
+  amount: Prisma.Decimal;
+  itemName: string;
+  itemType: string;
+  unitPrice: Prisma.Decimal;
+  classSubject: {
+    id: string;
+    subject: { name: string };
+    teacher: { fullName: string } | null;
+    class: { code: string; name: string };
+  } | null;
+};
+
+function groupKey(item: ReportItem) {
+  return item.classSubject
+    ? `${item.classSubject.id}:${Number(item.unitPrice)}`
+    : `UNALLOCATED:${item.itemType}:${item.itemName}:${Number(item.unitPrice)}`;
+}
+
+function mergePeriod(periods: string, period: string) {
+  const list = periods.split(", ");
+  return list.includes(period) ? periods : [...list, period].sort().join(", ");
+}
 
 function addRow(
   groups: Map<string, DailyPaymentReportAccumulator>,
@@ -67,18 +91,7 @@ function addRow(
     additionalAmount: Prisma.Decimal;
     finalAmount: Prisma.Decimal;
   },
-  item: {
-    amount: Prisma.Decimal;
-    itemName: string;
-    itemType: string;
-    unitPrice: Prisma.Decimal;
-    classSubject: {
-      id: string;
-      subject: { name: string };
-      teacher: { fullName: string } | null;
-      class: { code: string; name: string };
-    } | null;
-  },
+  item: ReportItem,
   feeClassName: string,
   paymentMethod: string,
   studentName: string,
@@ -107,17 +120,13 @@ function addRow(
   const note = classSubject
     ? `${classSubject.subject.name} · ${formatMethod(paymentMethod)}`
     : `${item.itemName} · ${formatMethod(paymentMethod)}`;
-  const key = classSubject
-    ? `${classSubject.id}:${Number(item.unitPrice)}`
-    : `UNALLOCATED:${item.itemType}:${item.itemName}:${Number(item.unitPrice)}`;
+  const key = groupKey(item);
   const current = groups.get(key);
   if (current) {
     current.count += 1;
     current.total = current.total.plus(paidAmount);
     current.studentNames.add(studentName);
-    if (!current.billingPeriods.split(", ").includes(billingPeriod)) {
-      current.billingPeriods = [...current.billingPeriods.split(", "), billingPeriod].sort().join(", ");
-    }
+    current.billingPeriods = mergePeriod(current.billingPeriods, billingPeriod);
     return paidAmount;
   }
   groups.set(key, {
@@ -131,6 +140,67 @@ function addRow(
     billingPeriods: billingPeriod,
   });
   return paidAmount;
+}
+
+export type PaymentToAccumulate = {
+  amount: Prisma.Decimal;
+  paymentMethod: string;
+  studentName: string;
+  className: string;
+  billingMonth: number;
+  billingYear: number;
+  fee: {
+    originalAmount: Prisma.Decimal;
+    discountAmount: Prisma.Decimal;
+    additionalAmount: Prisma.Decimal;
+    finalAmount: Prisma.Decimal;
+    items: ReportItem[];
+  };
+};
+
+/** Phân bổ một payment vào các dòng báo cáo; phần lệch làm tròn dồn vào item cuối. */
+export function accumulatePayment(
+  groups: Map<string, DailyPaymentReportAccumulator>,
+  payment: PaymentToAccumulate,
+) {
+  const period = `THÁNG ${payment.billingMonth}/${payment.billingYear}`;
+  let allocated = new Prisma.Decimal(0);
+  for (const item of payment.fee.items) {
+    allocated = allocated.plus(addRow(
+      groups, payment.amount, payment.fee, item, payment.className,
+      payment.paymentMethod, payment.studentName, period,
+    ));
+  }
+  let unallocated = payment.amount.minus(allocated);
+  const lastItem = payment.fee.items.at(-1);
+  // Sai số làm tròn tối đa 0.5đ mỗi item: không phải khoản chưa phân bổ thật.
+  if (lastItem && unallocated.abs().lessThanOrEqualTo(payment.fee.items.length)) {
+    const row = groups.get(groupKey(lastItem));
+    if (row) {
+      row.total = row.total.plus(unallocated);
+      unallocated = new Prisma.Decimal(0);
+    }
+  }
+  if (payment.fee.items.length > 0 && unallocated.isZero()) return;
+  const key = `UNALLOCATED:RESIDUAL:${payment.className}`;
+  const current = groups.get(key);
+  if (current) {
+    current.count += 1;
+    current.total = current.total.plus(unallocated);
+    current.studentNames.add(payment.studentName);
+    current.billingPeriods = mergePeriod(current.billingPeriods, period);
+    return;
+  }
+  groups.set(key, {
+    teacherName: "Chưa phân bổ",
+    className: payment.className,
+    tuitionFee: 0,
+    count: 1,
+    total: unallocated,
+    note: `Phần chưa gắn item · ${formatMethod(payment.paymentMethod)}`,
+    studentNames: new Set([payment.studentName]),
+    billingPeriods: period,
+  });
 }
 
 export async function getDailyPaymentReport(
@@ -213,39 +283,15 @@ export async function getDailyPaymentReport(
 
   const groups = new Map<string, DailyPaymentReportAccumulator>();
   const details: DailyPaymentReportDetail[] = payments.map((payment) => {
-    let allocatedAmount = new Prisma.Decimal(0);
-    for (const item of payment.tuitionFee.items) {
-      allocatedAmount = allocatedAmount.plus(addRow(
-        groups,
-        payment.amount,
-        payment.tuitionFee,
-        item,
-        payment.tuitionFee.class.name,
-        payment.paymentMethod,
-        payment.tuitionFee.student.fullName,
-        `THÁNG ${payment.tuitionFee.billingMonth}/${payment.tuitionFee.billingYear}`,
-      ));
-    }
-    const unallocatedAmount = payment.amount.minus(allocatedAmount);
-    if (payment.tuitionFee.items.length === 0 || !unallocatedAmount.isZero()) {
-      const key = `UNALLOCATED:RESIDUAL:${payment.tuitionFee.class.name}`;
-      const current = groups.get(key);
-      if (current) {
-        current.count += 1;
-        current.total = current.total.plus(unallocatedAmount);
-      } else {
-        groups.set(key, {
-          teacherName: "Chưa phân bổ",
-          className: payment.tuitionFee.class.name,
-          tuitionFee: 0,
-          count: 1,
-          total: unallocatedAmount,
-          note: `Phần chưa gắn item · ${formatMethod(payment.paymentMethod)}`,
-          studentNames: new Set([payment.tuitionFee.student.fullName]),
-          billingPeriods: `THÁNG ${payment.tuitionFee.billingMonth}/${payment.tuitionFee.billingYear}`,
-        });
-      }
-    }
+    accumulatePayment(groups, {
+      amount: payment.amount,
+      paymentMethod: payment.paymentMethod,
+      studentName: payment.tuitionFee.student.fullName,
+      className: payment.tuitionFee.class.name,
+      billingMonth: payment.tuitionFee.billingMonth,
+      billingYear: payment.tuitionFee.billingYear,
+      fee: payment.tuitionFee,
+    });
     return {
       paymentNo: payment.paymentNo,
       paymentDate: payment.paymentDate,
