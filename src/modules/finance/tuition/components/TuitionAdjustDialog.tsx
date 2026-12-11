@@ -29,6 +29,11 @@ type FeeDetail = {
   additionalAmount: number;
   dueDate?: string | null;
   note?: string | null;
+  paymentAllocations?: Array<{ paymentBatch: { id: string; batchNo: string } }>;
+};
+type BatchPeers = {
+  batchNo: string;
+  others: Array<{ feeNo: string; classCode: string; period: string; amount: number }>;
 };
 type AdjustResult = {
   cancelledBatchNo: string | null;
@@ -61,6 +66,7 @@ export function TuitionAdjustDialog({
   const [discount, setDiscount] = useState<number | null>(0);
   const [additional, setAdditional] = useState<number | null>(0);
   const [bulkResult, setBulkResult] = useState<BulkResult | null>(null);
+  const [peers, setPeers] = useState<BatchPeers | null>(null);
   const [dueDate, setDueDate] = useState("");
   const [note, setNote] = useState("");
   const [reason, setReason] = useState("");
@@ -77,6 +83,7 @@ export function TuitionAdjustDialog({
     setAction("UPDATE_AMOUNT");
     setReissue(true);
     setBulkResult(null);
+    setPeers(null);
     if (!feeId) {
       setFee(null);
       setDiscount(null);
@@ -99,12 +106,47 @@ export function TuitionAdjustDialog({
         setAdditional(Number(data.additionalAmount));
         setDueDate(data.dueDate?.slice(0, 10) || "");
         setNote(data.note || "");
+        const batch = data.paymentAllocations?.[0]?.paymentBatch;
+        if (batch) void loadPeers(batch.id, batch.batchNo, feeId);
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : "Không thể tải học phí");
       } finally {
         if (!cancelled) setLoading(false);
       }
     })();
+    // Các khoản khác trong cùng đợt cũng bị đổi QR; chỉ để hiển thị nên lỗi tải thì bỏ qua.
+    async function loadPeers(batchId: string, batchNo: string, currentFeeId: string) {
+      try {
+        const response = await fetch(`/api/payment-batches/${batchId}`);
+        if (!response.ok) return;
+        const batch = await unwrapApiResponse<{
+          allocations: Array<{
+            amount: number | string;
+            tuitionFee: {
+              id: string;
+              feeNo: string;
+              billingMonth: number;
+              billingYear: number;
+              class: { code: string };
+            };
+          }>;
+        }>(response);
+        if (cancelled) return;
+        setPeers({
+          batchNo,
+          others: batch.allocations
+            .filter((a) => a.tuitionFee.id !== currentFeeId)
+            .map((a) => ({
+              feeNo: a.tuitionFee.feeNo,
+              classCode: a.tuitionFee.class.code,
+              period: `${String(a.tuitionFee.billingMonth).padStart(2, "0")}/${a.tuitionFee.billingYear}`,
+              amount: Number(a.amount),
+            })),
+        });
+      } catch {
+        /* chỉ để hiển thị */
+      }
+    }
     return () => {
       cancelled = true;
     };
@@ -175,6 +217,16 @@ export function TuitionAdjustDialog({
             {(hasPendingBatch || bulk) && (
               <Alert severity="warning">
                 QR cũ sẽ mất hiệu lực. Hãy kiểm tra sao kê xem phụ huynh đã chuyển khoản chưa trước khi tiếp tục.
+              </Alert>
+            )}
+            {peers && peers.others.length > 0 && (
+              <Alert severity="info">
+                Đợt {peers.batchNo} đang gộp thêm {peers.others.length} khoản khác; QR của các khoản này cũng bị thay bằng QR mới (số tiền giữ nguyên):
+                {peers.others.map((item) => (
+                  <Typography key={item.feeNo} variant="body2">
+                    • {item.classCode} · kỳ {item.period} · {item.amount.toLocaleString("vi-VN")} ₫
+                  </Typography>
+                ))}
               </Alert>
             )}
             <Tabs value={action} onChange={(_, value) => setAction(value)}>

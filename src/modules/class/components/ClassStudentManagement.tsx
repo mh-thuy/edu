@@ -16,6 +16,7 @@ import {
   FormControl,
   InputLabel,
   LinearProgress,
+  Checkbox,
   MenuItem,
   Menu,
   Paper,
@@ -223,6 +224,8 @@ export function ClassStudentManagement({ id }: { id: string }) {
   const [amountTarget, setAmountTarget] = useState<StudentRow | null>(null);
   const [amountEditFeeId, setAmountEditFeeId] = useState<string | null>(null);
   const [adjustFeeId, setAdjustFeeId] = useState<string | null>(null);
+  const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
+  const [bulkAdjustOpen, setBulkAdjustOpen] = useState(false);
   const [actionMenu, setActionMenu] = useState<{ anchorEl: HTMLElement; student: StudentRow } | null>(null);
   const feeDrawerHistoryEntry = useRef(false);
   const { showSuccess, showError, Snackbar } = useSnackbar();
@@ -310,6 +313,8 @@ export function ClassStudentManagement({ id }: { id: string }) {
     ));
   }, [classData?.endDate, classData?.startDate]);
 
+  useEffect(() => { setSelectedStudentIds([]); }, [students]);
+
   const subjectName = useMemo(() => new Map((classData?.classSubjects ?? []).map((item) => [item.id, item.subject.name])), [classData]);
   const getPause = (student: StudentRow) => student.pauses.find((pause) => pause.status === "ACTIVE" && monthValue(pause.startMonth) <= month && monthValue(pause.endMonth) >= month);
   const hasLeftByMonth = (student: StudentRow) => student.status === "LEFT" && (!student.leftAt || monthValue(student.leftAt) <= month);
@@ -324,6 +329,11 @@ export function ClassStudentManagement({ id }: { id: string }) {
   };
   const feeAmount = (fees: Fee[], field: "finalAmount" | "paidAmount" | "remainingAmount") => fees.reduce((sum, fee) => sum + Number(fee[field]), 0);
   const pagedStudents = students;
+  // Chỉ các khoản chưa thu và chưa có thanh toán mới điều chỉnh được; mỗi học viên có thể có nhiều khoản trong kỳ.
+  const adjustableFees = (student: StudentRow) => getFees(student).filter((fee) => !getTuitionFeeAdjustBlock({ status: fee.status, paymentCount: fee.payments.length }));
+  const selectableStudentIds = pagedStudents.filter((student) => adjustableFees(student).length).slice(0, 100).map((student) => student.id);
+  const selectedFeeIds = pagedStudents.filter((student) => selectedStudentIds.includes(student.id)).flatMap((student) => adjustableFees(student).map((fee) => fee.id)).slice(0, 100);
+  const toggleStudent = (studentId: string) => setSelectedStudentIds((current) => current.includes(studentId) ? current.filter((value) => value !== studentId) : [...current, studentId]);
   const activeCount = summary.active;
   const pausedCount = summary.paused;
   const uncreatedCount = summary.uncreated;
@@ -690,9 +700,14 @@ export function ClassStudentManagement({ id }: { id: string }) {
     </Paper>
     <Paper sx={{ overflow: "hidden" }}>
       {loading && <LinearProgress />}
+      {selectedFeeIds.length > 0 && <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1} sx={{ px: 2, py: 1, bgcolor: "warning.light" }}>
+        <Typography variant="body2" fontWeight={700}>Đã chọn {selectedStudentIds.length} học viên · {selectedFeeIds.length} khoản học phí kỳ {month}</Typography>
+        <Stack direction="row" spacing={1}><Button size="small" onClick={() => setSelectedStudentIds([])}>Bỏ chọn</Button><Button size="small" variant="contained" color="warning" onClick={() => setBulkAdjustOpen(true)}>Điều chỉnh đã chọn</Button></Stack>
+      </Stack>}
       <Box sx={{ display: { xs: "none", md: "block" }, overflowX: "auto" }}>
       <Table sx={{ minWidth: 1250 }}>
         <TableHead><TableRow>
+          <TableCell padding="checkbox"><Checkbox size="small" checked={selectableStudentIds.length > 0 && selectableStudentIds.every((id) => selectedStudentIds.includes(id))} indeterminate={selectedStudentIds.length > 0 && !selectableStudentIds.every((id) => selectedStudentIds.includes(id))} disabled={!selectableStudentIds.length} onChange={(event) => setSelectedStudentIds(event.target.checked ? selectableStudentIds : [])} inputProps={{ "aria-label": "Chọn tất cả học viên có thể điều chỉnh" }} /></TableCell>
           <TableCell><TableSortLabel active={studentSort.key === "fullName"} direction={studentSort.key === "fullName" ? studentSort.direction : "asc"} onClick={() => handleStudentSort("fullName")}>Học viên</TableSortLabel></TableCell>
           <TableCell align="right"><TableSortLabel active={studentSort.key === "remainingAmount"} direction={studentSort.key === "remainingAmount" ? studentSort.direction : "asc"} onClick={() => handleStudentSort("remainingAmount")}>Còn nợ</TableSortLabel></TableCell>
           <TableCell align="right">Nợ kỳ khác</TableCell>
@@ -705,6 +720,7 @@ export function ClassStudentManagement({ id }: { id: string }) {
           const fees = getFees(student);
           const remainingAmount = feeAmount(fees, "remainingAmount");
           return <TableRow key={student.id} hover>
+            <TableCell padding="checkbox"><Checkbox size="small" checked={selectedStudentIds.includes(student.id)} disabled={!adjustableFees(student).length} onChange={() => toggleStudent(student.id)} inputProps={{ "aria-label": `Chọn ${student.student.fullName}` }} /></TableCell>
             <TableCell sx={{ minWidth: 200 }}><Typography fontWeight={600}>{student.student.fullName}</Typography><Typography variant="caption" color="text.secondary">{student.student.code} · {student.student.phone || "Chưa có SĐT"}</Typography></TableCell>
             <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>{fees.length ? <Button size="small" onClick={() => { const editable = fees.filter((fee) => !amountEditBlock(fee)); setAmountTarget(student); setAmountEditFeeId(editable.length === 1 ? editable[0]?.id ?? null : null); }} sx={{ fontWeight: 700, color: remainingAmount > 0 ? "error.main" : "success.main" }}>{money(remainingAmount)}</Button> : <Typography color="text.secondary">—</Typography>}</TableCell>
             <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>{Number(student.otherPeriodDebt.amount) > 0 ? <Tooltip arrow title={<Stack spacing={0.5} sx={{ p: 0.5 }}>{student.otherPeriodDebt.periods.map((period) => <Typography key={`${period.billingYear}-${period.billingMonth}`} variant="caption" display="block">Tháng {period.billingMonth}/{period.billingYear}: {money(Number(period.remainingAmount))} · {feeStatusLabel[period.status] ?? period.status}</Typography>)}</Stack>}>{student.otherPeriodDebt.periods.some((period) => !period.pending) ? <Button component={Link} href={`/admin/tuition-fees/payment?tuitionFeeIds=${student.otherPeriodDebt.periods.filter((period) => !period.pending).map((period) => period.id).join(",")}`} size="small" sx={{ fontWeight: 700, color: "warning.dark" }}>{money(Number(student.otherPeriodDebt.amount))}</Button> : <Typography fontWeight={700} color="warning.dark">{money(Number(student.otherPeriodDebt.amount))}</Typography>}</Tooltip> : "—"}</TableCell>
@@ -715,7 +731,7 @@ export function ClassStudentManagement({ id }: { id: string }) {
             <TableCell sx={{ minWidth: 170 }}><Chip size="small" color={hasLeftByMonth(student) ? "error" : student.status === "COMPLETED" ? "default" : pause ? "info" : "success"} label={hasLeftByMonth(student) ? "Đã rời lớp" : student.status === "COMPLETED" ? "Đã hoàn thành" : pause ? `Tạm nghỉ đến ${monthValue(pause.endMonth)}` : "Đang học"} /><Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5, maxWidth: 220 }} noWrap title={student.subjects.map((item) => subjectName.get(item.classSubjectId)).filter(Boolean).join(", ")}>{student.subjects.map((item) => subjectName.get(item.classSubjectId)).filter(Boolean).join(", ") || "Chưa đăng ký môn"}</Typography></TableCell>
             <TableCell align="right" sx={{ position: "sticky", right: 0, zIndex: 1, bgcolor: "background.paper", whiteSpace: "nowrap", boxShadow: "-6px 0 8px -8px rgba(0,0,0,0.35)" }}><Button size="small" variant="outlined" onClick={() => setSelectedStudent(student)}>Chi tiết</Button><Button size="small" aria-label={`Thao tác ${student.student.fullName}`} onClick={(event) => setActionMenu({ anchorEl: event.currentTarget, student })}><MoreVertOutlinedIcon /></Button></TableCell>
           </TableRow>;
-        })}{!pagedStudents.length && <TableRow><TableCell colSpan={6}><Typography sx={{ p: 4, textAlign: "center" }} color="text.secondary">{loading ? "Đang tải dữ liệu..." : "Không có học viên hoặc khoản phí phù hợp"}</Typography></TableCell></TableRow>}</TableBody>
+        })}{!pagedStudents.length && <TableRow><TableCell colSpan={7}><Typography sx={{ p: 4, textAlign: "center" }} color="text.secondary">{loading ? "Đang tải dữ liệu..." : "Không có học viên hoặc khoản phí phù hợp"}</Typography></TableCell></TableRow>}</TableBody>
       </Table>
       </Box>
       <Box sx={{ display: { xs: "grid", md: "none" }, gap: 1.25, p: 1.5 }}>
@@ -1070,6 +1086,7 @@ export function ClassStudentManagement({ id }: { id: string }) {
       </DialogContent>
       {!amountEditFeeId && <DialogActions><Button onClick={() => setAmountTarget(null)}>Đóng</Button></DialogActions>}
     </Dialog>
+    {bulkAdjustOpen && <TuitionAdjustDialog open bulk={{ classId: id, feeIds: selectedFeeIds }} hasPendingBatch={false} onClose={() => setBulkAdjustOpen(false)} onDone={() => { setBulkAdjustOpen(false); setSelectedStudentIds([]); void load(); }} />}
     {adjustFeeId && <TuitionAdjustDialog open feeId={adjustFeeId} hasPendingBatch onClose={() => setAdjustFeeId(null)} onDone={() => { setAdjustFeeId(null); void load(); }} />}
     {selectedFeeId && <TuitionDetail
       id={selectedFeeId}

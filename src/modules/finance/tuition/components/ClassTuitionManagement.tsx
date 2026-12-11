@@ -5,7 +5,6 @@ import {
   Alert,
   Box,
   Button,
-  Checkbox,
   Chip,
   InputAdornment,
   LinearProgress,
@@ -39,7 +38,6 @@ import { getVietnamMonth } from "@/lib/vietnam-time";
 import { clampMonth } from "@/utils/date";
 import { LoadingState } from "@/components/shared/feedback/LoadingState";
 import { FilterActions } from "@/components/shared/FilterActions";
-import { TuitionAdjustDialog } from "@/modules/finance/tuition/components/TuitionAdjustDialog";
 
 type ClassData = {
   id: string;
@@ -104,9 +102,6 @@ export function ClassTuitionManagement({
   const [classData, setClassData] = useState<ClassData | null>(null);
   const [fees, setFees] = useState<Fee[]>([]);
   const [studentSearch, setStudentSearch] = useState("");
-  const [adjustFeeId, setAdjustFeeId] = useState<string | null>(null);
-  const [selectedFeeIds, setSelectedFeeIds] = useState<string[]>([]);
-  const [bulkAdjustOpen, setBulkAdjustOpen] = useState(false);
   const [appliedStudentSearch, setAppliedStudentSearch] = useState("");
   const [sortKey, setSortKey] = useState<FeeSortKey>("student");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
@@ -130,7 +125,6 @@ export function ClassTuitionManagement({
 
   useEffect(() => {
     setCreateFailures([]);
-    setSelectedFeeIds([]);
   }, [id, month]);
 
   const load = useCallback(async () => {
@@ -245,11 +239,6 @@ export function ClassTuitionManagement({
     }
   }
 
-  const canSelect = (fee: Fee) => (fee.status === "UNPAID" || fee.status === "OVERDUE") && Number(fee.paidAmount) === 0;
-  const selectableIds = filteredFees.filter(canSelect).slice(0, 100).map((fee) => fee.id);
-  const toggleFee = (feeId: string) => setSelectedFeeIds((current) => current.includes(feeId) ? current.filter((value) => value !== feeId) : [...current, feeId]);
-  const canAdjust = (fee: Fee) => Boolean(fee.paymentAllocations?.[0]) && (fee.status === "UNPAID" || fee.status === "OVERDUE") && Number(fee.paidAmount) === 0;
-
   if (!classData && loading) {
     return <LoadingState label="Đang tải thông tin học phí lớp..." minHeight={360} size={30} />;
   }
@@ -261,8 +250,6 @@ export function ClassTuitionManagement({
   ];
 
   return <Stack spacing={{ xs: 2, md: 3 }}>
-    {bulkAdjustOpen && <TuitionAdjustDialog open bulk={{ classId: id, feeIds: selectedFeeIds }} hasPendingBatch onClose={() => setBulkAdjustOpen(false)} onDone={() => { setBulkAdjustOpen(false); setSelectedFeeIds([]); void load(); }} />}
-    {adjustFeeId && <TuitionAdjustDialog open feeId={adjustFeeId} hasPendingBatch onClose={() => setAdjustFeeId(null)} onDone={() => { setAdjustFeeId(null); void load(); }} />}
     {!embedded && <Box sx={{ px: { xs: 0, md: 0.5 } }}>
       <Button component={Link} href={`/admin/classes/${id}`} variant="text" size="small" startIcon={<ArrowBackOutlinedIcon />} sx={{ px: 0, mb: 1, color: "text.secondary" }}>
         Quay lại lớp {classData.code}
@@ -375,14 +362,12 @@ export function ClassTuitionManagement({
           />
           <FilterActions mobileDirection="row" onSearch={applyStudentSearch} onClear={clearStudentSearch} hasFilters={Boolean(studentSearch.trim() || appliedStudentSearch)} isLoading={loading} />
           <Chip size="small" variant="outlined" label={`${filteredFees.length} khoản phí`} sx={{ alignSelf: { xs: "flex-start", sm: "center" } }} />
-          {selectedFeeIds.length > 0 && <Button size="small" variant="contained" color="warning" onClick={() => setBulkAdjustOpen(true)} sx={{ whiteSpace: "nowrap" }}>Điều chỉnh đã chọn ({selectedFeeIds.length})</Button>}
         </Stack>
       </Stack>
       {loading && <LinearProgress />}
       <Box sx={{ display: { xs: "none", md: "block" }, overflowX: "auto" }}>
         <Table sx={{ minWidth: 900 }}>
           <TableHead><TableRow>
-            <TableCell padding="checkbox"><Checkbox size="small" checked={selectableIds.length > 0 && selectableIds.every((feeId) => selectedFeeIds.includes(feeId))} indeterminate={selectedFeeIds.length > 0 && !selectableIds.every((feeId) => selectedFeeIds.includes(feeId))} disabled={!selectableIds.length} onChange={(event) => setSelectedFeeIds(event.target.checked ? selectableIds : [])} inputProps={{ "aria-label": "Chọn tất cả khoản phí" }} /></TableCell>
             <SortableHeader label="Học viên" sortKey="student" activeKey={sortKey} direction={sortDirection} onSort={handleSort} />
             <SortableHeader label="Môn tính phí" sortKey="item" activeKey={sortKey} direction={sortDirection} onSort={handleSort} />
             <SortableHeader label="Tổng phải thu" sortKey="finalAmount" activeKey={sortKey} direction={sortDirection} onSort={handleSort} align="right" />
@@ -399,7 +384,6 @@ export function ClassTuitionManagement({
               const canPay = !pendingBatch && (fee.status === "UNPAID" || fee.status === "PARTIAL" || fee.status === "OVERDUE");
               return (
                 <TableRow key={fee.id} hover>
-                  <TableCell padding="checkbox"><Checkbox size="small" checked={selectedFeeIds.includes(fee.id)} disabled={!canSelect(fee)} onChange={() => toggleFee(fee.id)} inputProps={{ "aria-label": `Chọn ${fee.student.fullName}` }} /></TableCell>
                   <TableCell sx={{ minWidth: 220 }}><Typography fontWeight={700}>{fee.student.fullName}</Typography><Typography variant="caption" color="text.secondary">{fee.student.code}</Typography>{fee.note && <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5, whiteSpace: "normal", overflowWrap: "anywhere" }}><strong>Ghi chú:</strong> {fee.note}</Typography>}</TableCell>
                   <TableCell sx={{ minWidth: 200 }}><Typography variant="body2" sx={{ maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{fee.items.map((item) => item.itemName).join(", ") || "-"}</Typography></TableCell>
                   <TableCell sx={{ whiteSpace: "nowrap", minWidth: 150 }}><Typography fontWeight={800}>{money(Number(fee.finalAmount))}</Typography></TableCell>
@@ -407,7 +391,7 @@ export function ClassTuitionManagement({
                   <TableCell sx={{ whiteSpace: "nowrap", minWidth: 135 }}><Typography fontWeight={800} color={Number(fee.remainingAmount) > 0 ? "error.main" : "success.main"}>{money(Number(fee.remainingAmount))}</Typography></TableCell>
                   <TableCell><Stack spacing={0.5} alignItems="flex-start"><Chip size="small" color={feeColor} label={feeStatus} />{pendingBatch && <Typography variant="caption" color="text.secondary">{pendingBatch.batchNo}</Typography>}</Stack></TableCell>
                   <TableCell align="right"><Stack direction={{ xs: "column", sm: "row" }} spacing={0.75} justifyContent="flex-end">
-                    {pendingBatch && <><Button component={Link} href={`/admin/tuition-fees/payment-history/${pendingBatch.id}`} size="small" variant="contained" color="warning" sx={{ fontWeight: 700, whiteSpace: "nowrap" }}>Xử lý đợt thu</Button>{canAdjust(fee) && <Button size="small" variant="outlined" color="warning" sx={{ whiteSpace: "nowrap" }} onClick={() => setAdjustFeeId(fee.id)}>Điều chỉnh & phát hành lại</Button>}<Button component="a" href={`/api/payment-batches/${pendingBatch.id}/notice/pdf`} size="small" variant="outlined" sx={{ whiteSpace: "nowrap" }}>Xuất thông báo tổng</Button></>}
+                    {pendingBatch && <><Button component={Link} href={`/admin/tuition-fees/payment-history/${pendingBatch.id}`} size="small" variant="contained" color="warning" sx={{ fontWeight: 700, whiteSpace: "nowrap" }}>Xử lý đợt thu</Button><Button component="a" href={`/api/payment-batches/${pendingBatch.id}/notice/pdf`} size="small" variant="outlined" sx={{ whiteSpace: "nowrap" }}>Xuất thông báo tổng</Button></>}
                     {canPay && <Button component={Link} href={`/admin/tuition-fees/payment?tuitionFeeId=${fee.id}`} size="small" variant="contained" startIcon={<PaymentsOutlinedIcon />} sx={{ whiteSpace: "nowrap" }}>{fee.status === "PARTIAL" ? "Thu phần còn lại" : "Thu học phí"}</Button>}
                     {onFeeSelect ? (
                       <Button size="small" variant="outlined" startIcon={<VisibilityOutlinedIcon />} sx={{ whiteSpace: "nowrap" }} onClick={() => onFeeSelect(fee.id)}>Chi tiết</Button>
@@ -418,7 +402,7 @@ export function ClassTuitionManagement({
                 </TableRow>
               );
             })}
-            {!loading && !filteredFees.length && <TableRow><TableCell colSpan={8}><Stack alignItems="center" spacing={1} sx={{ py: 6, color: "text.secondary" }}><PaymentsOutlinedIcon sx={{ fontSize: 38, color: "text.disabled" }} /><Typography fontWeight={700}>{appliedStudentSearch ? "Không tìm thấy học viên phù hợp" : `Chưa có học phí cho kỳ ${month}`}</Typography><Typography variant="body2">{appliedStudentSearch ? "Thử tìm bằng tên khác hoặc xóa bộ lọc." : classNotActive ? "Chỉ có thể tạo học phí khi lớp ở trạng thái Hoạt động." : "Chọn “Tạo học phí tháng” để phát sinh các khoản phí còn thiếu."}</Typography></Stack></TableCell></TableRow>}
+            {!loading && !filteredFees.length && <TableRow><TableCell colSpan={7}><Stack alignItems="center" spacing={1} sx={{ py: 6, color: "text.secondary" }}><PaymentsOutlinedIcon sx={{ fontSize: 38, color: "text.disabled" }} /><Typography fontWeight={700}>{appliedStudentSearch ? "Không tìm thấy học viên phù hợp" : `Chưa có học phí cho kỳ ${month}`}</Typography><Typography variant="body2">{appliedStudentSearch ? "Thử tìm bằng tên khác hoặc xóa bộ lọc." : classNotActive ? "Chỉ có thể tạo học phí khi lớp ở trạng thái Hoạt động." : "Chọn “Tạo học phí tháng” để phát sinh các khoản phí còn thiếu."}</Typography></Stack></TableCell></TableRow>}
           </TableBody>
         </Table>
       </Box>
@@ -432,8 +416,7 @@ export function ClassTuitionManagement({
             <Paper key={fee.id} variant="outlined" sx={{ p: 1.5, minWidth: 0 }}>
               <Stack spacing={1.25}>
                 <Stack direction="row" justifyContent="space-between" alignItems="flex-start" gap={1}>
-                  <Checkbox size="small" sx={{ p: 0.5 }} checked={selectedFeeIds.includes(fee.id)} disabled={!canSelect(fee)} onChange={() => toggleFee(fee.id)} inputProps={{ "aria-label": `Chọn ${fee.student.fullName}` }} />
-                  <Box minWidth={0} flex={1}>
+                  <Box minWidth={0}>
                     <Typography fontWeight={700} sx={{ overflowWrap: "anywhere" }}>{fee.student.fullName}</Typography>
                     <Typography variant="caption" color="text.secondary">{fee.student.code}</Typography>
                   </Box>
@@ -452,7 +435,6 @@ export function ClassTuitionManagement({
                 <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap">
                   {pendingBatch && <>
                     <Button component={Link} href={`/admin/tuition-fees/payment-history/${pendingBatch.id}`} size="small" variant="contained" color="warning" sx={{ fontWeight: 700 }}>Xử lý đợt thu</Button>
-                    {canAdjust(fee) && <Button size="small" variant="outlined" color="warning" onClick={() => setAdjustFeeId(fee.id)}>Điều chỉnh & phát hành lại</Button>}
                     <Button component="a" href={`/api/payment-batches/${pendingBatch.id}/notice/pdf`} size="small" variant="outlined">Xuất thông báo</Button>
                   </>}
                   {canPay && <Button component={Link} href={`/admin/tuition-fees/payment?tuitionFeeId=${fee.id}`} size="small" variant="contained" startIcon={<PaymentsOutlinedIcon />}>{fee.status === "PARTIAL" ? "Thu phần còn lại" : "Thu học phí"}</Button>}
