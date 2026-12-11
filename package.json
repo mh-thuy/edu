@@ -32,7 +32,8 @@
     "test:daily-payment-report": "tsx scripts/daily-payment-report.check.ts",
     "test:bank-statement-date": "tsx scripts/bank-statement-date.check.ts",
     "test:date-format": "tsx scripts/date-format.check.ts",
-    "test:date-format-guard": "tsx scripts/date-format-guard.check.ts"
+    "test:date-format-guard": "tsx scripts/date-format-guard.check.ts",
+    "test:tuition-adjustment": "tsx scripts/tuition-adjustment.check.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

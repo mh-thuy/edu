@@ -525,6 +525,32 @@ Không được thu hẹp thời gian lớp nếu làm học phí hoặc khoản
 nằm ngoài khoảng mới. Khi lớp `COMPLETED` hoặc `CANCELLED`, enrollment chỉ được
 xem; không được đăng ký, bỏ môn, rời lớp hoặc thay đổi tạm nghỉ.
 
+## 8.7 Điều chỉnh học phí đã phát hành QR
+
+Khoản học phí nằm trong đợt thu `BANK_TRANSFER` đang `PENDING` không được sửa
+trực tiếp. Để sửa số tiền (giảm giá, phụ thu, hạn đóng, ghi chú) hoặc miễn, dùng
+thao tác "điều chỉnh và phát hành lại", chạy trong một transaction:
+
+```text
+Hủy đợt PENDING cũ (QR cũ mất hiệu lực)
+Sửa hoặc miễn khoản học phí
+Tạo đợt mới với QR mới (nếu người dùng chọn phát hành lại)
+Ghi audit log cho từng bước
+```
+
+- Các khoản khác trong đợt cũ giữ nguyên số tiền trong đợt mới. Nếu khoản bị miễn
+  là khoản duy nhất của đợt thì không tạo đợt mới.
+- Người dùng được chọn không phát hành lại; khi đó chỉ hủy đợt cũ và sửa khoản.
+- Vẫn chặn khi khoản đã có payment `SUCCESS`, hoặc khi đợt đã được ghép với dòng
+  sao kê (phải hoàn tất đối soát trước). Lý do điều chỉnh là bắt buộc.
+- Hệ thống không biết phụ huynh đã chuyển khoản theo QR cũ mà sao kê chưa được
+  nhập. Nhân viên phải tự kiểm tra sao kê trước khi điều chỉnh.
+- Điều chỉnh hàng loạt theo lớp: tối đa 100 khoản mỗi lần, mỗi khoản được xử lý
+  độc lập; khoản lỗi được báo kèm lý do, các khoản khác vẫn thành công. Hàng loạt
+  chỉ hỗ trợ số tiền giảm/phụ thu tuyệt đối, hạn đóng, ghi chú hoặc miễn; không có
+  giảm theo phần trăm.
+- Học phí gốc (đơn giá môn) vẫn không sửa bằng thao tác này.
+
 ---
 
 # 9. QR Payment Rules
