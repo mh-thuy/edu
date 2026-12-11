@@ -62,6 +62,10 @@ Tài liệu này là bản tóm tắt triển khai thực tế sau refactor theo
   kiểm tra payment/batch/lớp, giữ lịch sử audit và chuyển về `UNPAID` hoặc hiển
   thị `OVERDUE` nếu đã quá hạn.
 - Thông báo thanh toán, biên lai tổng hợp và phiếu thu đều hiển thị các môn đã đăng ký của học viên.
+- Khoản học phí đã phát hành QR (nằm trong đợt `BANK_TRANSFER` `PENDING`, chưa ghép sao kê) được
+  điều chỉnh bằng nút `Điều chỉnh & phát hành lại` trên màn hình lớp: hủy đợt cũ, sửa/miễn khoản và
+  phát hành đợt mới với QR mới trong một transaction. Màn hình học phí của lớp cho chọn nhiều khoản
+  để điều chỉnh hàng loạt (tối đa 100 khoản, kết quả báo theo từng khoản). Xem `02-business-rules.md` §8.7.
 
 ## Thanh toán và đối soát
 

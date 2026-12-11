@@ -35,23 +35,32 @@ type AdjustResult = {
   newBatch: { batchNo: string } | null;
 };
 
+type BulkResult = {
+  succeeded: Array<AdjustResult & { studentName: string }>;
+  failed: Array<{ feeId: string; feeNo: string | null; studentName: string | null; reason: string }>;
+};
+
+// Chế độ đơn: truyền feeId. Chế độ hàng loạt: truyền bulk (classId + feeIds); ô số tiền để trống nghĩa là không đổi.
 export function TuitionAdjustDialog({
   open,
   feeId,
+  bulk,
   hasPendingBatch,
   onClose,
   onDone,
 }: {
   open: boolean;
-  feeId: string;
+  feeId?: string;
+  bulk?: { classId: string; feeIds: string[] };
   hasPendingBatch: boolean;
   onClose: () => void;
   onDone: () => void;
 }) {
   const [fee, setFee] = useState<FeeDetail | null>(null);
   const [action, setAction] = useState<"UPDATE_AMOUNT" | "EXEMPT">("UPDATE_AMOUNT");
-  const [discount, setDiscount] = useState(0);
-  const [additional, setAdditional] = useState(0);
+  const [discount, setDiscount] = useState<number | null>(0);
+  const [additional, setAdditional] = useState<number | null>(0);
+  const [bulkResult, setBulkResult] = useState<BulkResult | null>(null);
   const [dueDate, setDueDate] = useState("");
   const [note, setNote] = useState("");
   const [reason, setReason] = useState("");
@@ -63,11 +72,21 @@ export function TuitionAdjustDialog({
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    setLoading(true);
     setError("");
     setReason("");
     setAction("UPDATE_AMOUNT");
     setReissue(true);
+    setBulkResult(null);
+    if (!feeId) {
+      setFee(null);
+      setDiscount(null);
+      setAdditional(null);
+      setDueDate("");
+      setNote("");
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
     void (async () => {
       try {
         const response = await fetch(`/api/tuition-fees/${feeId}`);
@@ -92,35 +111,47 @@ export function TuitionAdjustDialog({
   }, [open, feeId]);
 
   async function submit() {
-    if (!fee) return;
+    if (!fee && !bulk) return;
     if (!reason.trim()) {
       setError("Lý do là bắt buộc");
+      return;
+    }
+    const change =
+      action === "EXEMPT"
+        ? { action }
+        : {
+            action,
+            ...(discount !== null && { discountAmount: discount }),
+            ...(additional !== null && { additionalAmount: additional }),
+            ...(bulk ? (dueDate ? { dueDate } : {}) : { dueDate: dueDate || null }),
+            ...(bulk ? (note ? { note } : {}) : { note: note || null }),
+          };
+    if (bulk && action === "UPDATE_AMOUNT" && Object.keys(change).length === 1) {
+      setError("Hãy nhập ít nhất một thay đổi (giảm giá, phụ phí, hạn thanh toán hoặc ghi chú)");
       return;
     }
     setSaving(true);
     setError("");
     try {
-      const response = await fetch(`/api/tuition-fees/${feeId}/adjust`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          version: fee.version,
-          reason: reason.trim(),
-          reissueBatch: reissue,
-          change:
-            action === "EXEMPT"
-              ? { action }
-              : {
-                  action,
-                  discountAmount: discount,
-                  additionalAmount: additional,
-                  dueDate: dueDate || null,
-                  note: note || null,
-                },
-        }),
-      });
+      const response = await fetch(
+        bulk ? `/api/classes/${bulk.classId}/tuition-fees/adjust` : `/api/tuition-fees/${feeId}/adjust`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...(bulk ? { feeIds: bulk.feeIds } : { version: fee?.version }),
+            reason: reason.trim(),
+            reissueBatch: reissue,
+            change,
+          }),
+        },
+      );
       if (!response.ok)
         throw new Error(await extractApiErrorMessage(response, "Không thể điều chỉnh học phí"));
+      if (bulk) {
+        setBulkResult(await unwrapApiResponse<BulkResult>(response));
+        return;
+      }
       const result = await unwrapApiResponse<AdjustResult>(response);
       if (result.newBatch) window.alert(`Đã phát hành đợt thu mới ${result.newBatch.batchNo}`);
       onDone();
@@ -131,17 +162,17 @@ export function TuitionAdjustDialog({
     }
   }
 
-  const total = fee ? fee.originalAmount - discount + additional : 0;
+  const total = fee ? fee.originalAmount - (discount ?? 0) + (additional ?? 0) : 0;
 
   return (
     <Dialog open={open} onClose={saving ? undefined : onClose} fullWidth maxWidth="sm">
-      <DialogTitle>Điều chỉnh học phí {fee?.feeNo}</DialogTitle>
+      <DialogTitle>{bulk ? `Điều chỉnh ${bulk.feeIds.length} khoản học phí` : `Điều chỉnh học phí ${fee?.feeNo ?? ""}`}</DialogTitle>
       <DialogContent>
         {loading ? (
           <LoadingState label="Đang tải học phí..." minHeight={200} />
         ) : (
           <Stack spacing={2} sx={{ pt: 1 }}>
-            {hasPendingBatch && (
+            {(hasPendingBatch || bulk) && (
               <Alert severity="warning">
                 QR cũ sẽ mất hiệu lực. Hãy kiểm tra sao kê xem phụ huynh đã chuyển khoản chưa trước khi tiếp tục.
               </Alert>
@@ -156,9 +187,15 @@ export function TuitionAdjustDialog({
                   <CurrencyInput label="Giảm giá / học bổng" value={discount} onChange={setDiscount} />
                   <CurrencyInput label="Phụ phí" value={additional} onChange={setAdditional} />
                 </Stack>
-                <Typography color="primary.main" fontWeight={700}>
-                  Tổng mới: {total.toLocaleString("vi-VN")} ₫
-                </Typography>
+                {fee ? (
+                  <Typography color="primary.main" fontWeight={700}>
+                    Tổng mới: {total.toLocaleString("vi-VN")} ₫
+                  </Typography>
+                ) : (
+                  <Typography variant="caption" color="text.secondary">
+                    Ô để trống = giữ nguyên. Số tiền giảm/phụ phí là số tiền tuyệt đối áp cho từng khoản.
+                  </Typography>
+                )}
                 <DatePickerField label="Hạn thanh toán" value={dueDate} onChange={setDueDate} />
                 <TextField label="Ghi chú" value={note} onChange={(e) => setNote(e.target.value)} multiline />
               </>
@@ -174,19 +211,31 @@ export function TuitionAdjustDialog({
               multiline
               minRows={2}
             />
-            {hasPendingBatch && (
+            {(hasPendingBatch || bulk) && (
               <FormControlLabel
                 control={<Checkbox checked={reissue} onChange={(e) => setReissue(e.target.checked)} />}
                 label="Phát hành lại đợt thu và QR mới"
               />
             )}
             {error && <Alert severity="error">{error}</Alert>}
+            {bulkResult && (
+              <Stack spacing={0.5}>
+                <Alert severity={bulkResult.failed.length ? "warning" : "success"}>
+                  Thành công {bulkResult.succeeded.length} khoản, không thực hiện được {bulkResult.failed.length} khoản.
+                </Alert>
+                {bulkResult.failed.map((item) => (
+                  <Typography key={item.feeId} variant="body2" color="error.main">
+                    {item.studentName ?? "?"} ({item.feeNo ?? item.feeId}): {item.reason}
+                  </Typography>
+                ))}
+              </Stack>
+            )}
           </Stack>
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose} disabled={saving}>Đóng</Button>
-        <Button variant="contained" onClick={() => void submit()} disabled={saving || loading || !fee}>
+        <Button onClick={bulkResult ? onDone : onClose} disabled={saving}>Đóng</Button>
+        <Button variant="contained" onClick={() => void submit()} disabled={saving || loading || (!fee && !bulk) || Boolean(bulkResult)}>
           {saving ? "Đang xử lý..." : "Xác nhận"}
         </Button>
       </DialogActions>
