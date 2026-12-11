@@ -38,6 +38,7 @@ import { getVietnamMonth } from "@/lib/vietnam-time";
 import { clampMonth } from "@/utils/date";
 import { LoadingState } from "@/components/shared/feedback/LoadingState";
 import { FilterActions } from "@/components/shared/FilterActions";
+import { TuitionAdjustDialog } from "@/modules/finance/tuition/components/TuitionAdjustDialog";
 
 type ClassData = {
   id: string;
@@ -102,6 +103,7 @@ export function ClassTuitionManagement({
   const [classData, setClassData] = useState<ClassData | null>(null);
   const [fees, setFees] = useState<Fee[]>([]);
   const [studentSearch, setStudentSearch] = useState("");
+  const [adjustFeeId, setAdjustFeeId] = useState<string | null>(null);
   const [appliedStudentSearch, setAppliedStudentSearch] = useState("");
   const [sortKey, setSortKey] = useState<FeeSortKey>("student");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
@@ -239,6 +241,8 @@ export function ClassTuitionManagement({
     }
   }
 
+  const canAdjust = (fee: Fee) => Boolean(fee.paymentAllocations?.[0]) && (fee.status === "UNPAID" || fee.status === "OVERDUE") && Number(fee.paidAmount) === 0;
+
   if (!classData && loading) {
     return <LoadingState label="Đang tải thông tin học phí lớp..." minHeight={360} size={30} />;
   }
@@ -250,6 +254,7 @@ export function ClassTuitionManagement({
   ];
 
   return <Stack spacing={{ xs: 2, md: 3 }}>
+    {adjustFeeId && <TuitionAdjustDialog open feeId={adjustFeeId} hasPendingBatch onClose={() => setAdjustFeeId(null)} onDone={() => { setAdjustFeeId(null); void load(); }} />}
     {!embedded && <Box sx={{ px: { xs: 0, md: 0.5 } }}>
       <Button component={Link} href={`/admin/classes/${id}`} variant="text" size="small" startIcon={<ArrowBackOutlinedIcon />} sx={{ px: 0, mb: 1, color: "text.secondary" }}>
         Quay lại lớp {classData.code}
@@ -391,7 +396,7 @@ export function ClassTuitionManagement({
                   <TableCell sx={{ whiteSpace: "nowrap", minWidth: 135 }}><Typography fontWeight={800} color={Number(fee.remainingAmount) > 0 ? "error.main" : "success.main"}>{money(Number(fee.remainingAmount))}</Typography></TableCell>
                   <TableCell><Stack spacing={0.5} alignItems="flex-start"><Chip size="small" color={feeColor} label={feeStatus} />{pendingBatch && <Typography variant="caption" color="text.secondary">{pendingBatch.batchNo}</Typography>}</Stack></TableCell>
                   <TableCell align="right"><Stack direction={{ xs: "column", sm: "row" }} spacing={0.75} justifyContent="flex-end">
-                    {pendingBatch && <><Button component={Link} href={`/admin/tuition-fees/payment-history/${pendingBatch.id}`} size="small" variant="contained" color="warning" sx={{ fontWeight: 700, whiteSpace: "nowrap" }}>Xử lý đợt thu</Button><Button component="a" href={`/api/payment-batches/${pendingBatch.id}/notice/pdf`} size="small" variant="outlined" sx={{ whiteSpace: "nowrap" }}>Xuất thông báo tổng</Button></>}
+                    {pendingBatch && <><Button component={Link} href={`/admin/tuition-fees/payment-history/${pendingBatch.id}`} size="small" variant="contained" color="warning" sx={{ fontWeight: 700, whiteSpace: "nowrap" }}>Xử lý đợt thu</Button>{canAdjust(fee) && <Button size="small" variant="outlined" color="warning" sx={{ whiteSpace: "nowrap" }} onClick={() => setAdjustFeeId(fee.id)}>Điều chỉnh & phát hành lại</Button>}<Button component="a" href={`/api/payment-batches/${pendingBatch.id}/notice/pdf`} size="small" variant="outlined" sx={{ whiteSpace: "nowrap" }}>Xuất thông báo tổng</Button></>}
                     {canPay && <Button component={Link} href={`/admin/tuition-fees/payment?tuitionFeeId=${fee.id}`} size="small" variant="contained" startIcon={<PaymentsOutlinedIcon />} sx={{ whiteSpace: "nowrap" }}>{fee.status === "PARTIAL" ? "Thu phần còn lại" : "Thu học phí"}</Button>}
                     {onFeeSelect ? (
                       <Button size="small" variant="outlined" startIcon={<VisibilityOutlinedIcon />} sx={{ whiteSpace: "nowrap" }} onClick={() => onFeeSelect(fee.id)}>Chi tiết</Button>
@@ -435,6 +440,7 @@ export function ClassTuitionManagement({
                 <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap">
                   {pendingBatch && <>
                     <Button component={Link} href={`/admin/tuition-fees/payment-history/${pendingBatch.id}`} size="small" variant="contained" color="warning" sx={{ fontWeight: 700 }}>Xử lý đợt thu</Button>
+                    {canAdjust(fee) && <Button size="small" variant="outlined" color="warning" onClick={() => setAdjustFeeId(fee.id)}>Điều chỉnh & phát hành lại</Button>}
                     <Button component="a" href={`/api/payment-batches/${pendingBatch.id}/notice/pdf`} size="small" variant="outlined">Xuất thông báo</Button>
                   </>}
                   {canPay && <Button component={Link} href={`/admin/tuition-fees/payment?tuitionFeeId=${fee.id}`} size="small" variant="contained" startIcon={<PaymentsOutlinedIcon />}>{fee.status === "PARTIAL" ? "Thu phần còn lại" : "Thu học phí"}</Button>}

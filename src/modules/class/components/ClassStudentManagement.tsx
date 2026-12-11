@@ -53,6 +53,8 @@ import MoreVertOutlinedIcon from "@mui/icons-material/MoreVertOutlined";
 import { TuitionDetail } from "@/modules/finance/tuition/components/TuitionDetail";
 import { TuitionEditForm } from "@/modules/finance/tuition/components/TuitionEditForm";
 import { getTuitionFeeAmountEditBlock } from "@/modules/finance/tuition/utils/tuition-amount-edit";
+import { getTuitionFeeAdjustBlock } from "@/modules/finance/tuition/utils/tuition-adjustment";
+import { TuitionAdjustDialog } from "@/modules/finance/tuition/components/TuitionAdjustDialog";
 
 type ClassSubject = {
   id: string;
@@ -220,6 +222,7 @@ export function ClassStudentManagement({ id }: { id: string }) {
   const [selectedFeeId, setSelectedFeeId] = useState<string | null>(null);
   const [amountTarget, setAmountTarget] = useState<StudentRow | null>(null);
   const [amountEditFeeId, setAmountEditFeeId] = useState<string | null>(null);
+  const [adjustFeeId, setAdjustFeeId] = useState<string | null>(null);
   const [actionMenu, setActionMenu] = useState<{ anchorEl: HTMLElement; student: StudentRow } | null>(null);
   const feeDrawerHistoryEntry = useRef(false);
   const { showSuccess, showError, Snackbar } = useSnackbar();
@@ -1057,6 +1060,7 @@ export function ClassStudentManagement({ id }: { id: string }) {
                   <Stack alignItems="flex-end" gap={0.5}>
                     <Typography fontWeight={700}>{money(fee.remainingAmount)}</Typography>
                     <Button size="small" variant="outlined" disabled={!editable} onClick={() => setAmountEditFeeId(fee.id)}>Sửa số tiền</Button>
+                    {fee.paymentAllocations[0] && !getTuitionFeeAdjustBlock({ status: fee.status, paymentCount: fee.payments.length }) && <Button size="small" variant="outlined" color="warning" onClick={() => { setAmountTarget(null); setAdjustFeeId(fee.id); }}>Điều chỉnh & phát hành lại</Button>}
                   </Stack>
                 </Stack>
               </Paper>;
@@ -1066,6 +1070,7 @@ export function ClassStudentManagement({ id }: { id: string }) {
       </DialogContent>
       {!amountEditFeeId && <DialogActions><Button onClick={() => setAmountTarget(null)}>Đóng</Button></DialogActions>}
     </Dialog>
+    {adjustFeeId && <TuitionAdjustDialog open feeId={adjustFeeId} hasPendingBatch onClose={() => setAdjustFeeId(null)} onDone={() => { setAdjustFeeId(null); void load(); }} />}
     {selectedFeeId && <TuitionDetail
       id={selectedFeeId}
       mode="drawer"
