@@ -497,6 +497,12 @@ thừa lý do miễn. Quy tắc này áp dụng cho cả tạo riêng học viê
 nếu tháng trước không có khoản phí hoặc khoản phí không ở trạng thái `EXEMPTED`
 thì tạo theo quy tắc hiện hành. Việc kế thừa phải được ghi trong audit log.
 
+Khoản phí được tạo do kế thừa cũng mang trạng thái `EXEMPTED`, nên việc miễn được
+kế thừa liên tục qua các tháng cho đến khi bị ngắt. Quy tắc chỉ áp dụng lúc tạo
+khoản phí mới; khoản phí của các tháng đã tạo trước đó không bị đổi trạng thái.
+Muốn một lần miễn chỉ có hiệu lực một tháng, người dùng phải khôi phục khoản phí
+`EXEMPTED` của tháng đó (khôi phục học phí) trước khi tạo học phí tháng kế tiếp.
+
 ## 8.6 Monthly Full-Month Tuition
 
 Mức `ClassSubject.tuitionFee` là học phí chuẩn của một tháng. Khi tạo phí tháng, backend tính trọn mức phí cho từng môn đang đăng ký; không chia theo số buổi, số ngày hoặc ngày đăng ký.
