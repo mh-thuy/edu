@@ -1,3 +1,4 @@
+import { assertNotFutureTransactionDate } from "./bank-statement-date";
 import crypto from "node:crypto";
 import ExcelJS from "exceljs";
 import { Prisma, PaymentBatchStatus, TuitionPaymentStatus } from "@prisma/client";
@@ -293,18 +294,19 @@ function findBidvTableHeader(worksheet: ExcelJS.Worksheet) {
 }
 
 function parseExcelDate(value: unknown, text: string): Date {
-  if (value instanceof Date && !Number.isNaN(value.getTime())) {
-    return createVietnamDate(
-      value.getUTCFullYear(),
-      value.getUTCMonth() + 1,
-      value.getUTCDate(),
-      value.getUTCHours(),
-      value.getUTCMinutes(),
-      value.getUTCSeconds(),
-      value.getUTCMilliseconds(),
-    );
-  }
-  return parseDate(text);
+  const date = value instanceof Date && !Number.isNaN(value.getTime())
+    ? createVietnamDate(
+        value.getUTCFullYear(),
+        value.getUTCMonth() + 1,
+        value.getUTCDate(),
+        value.getUTCHours(),
+        value.getUTCMinutes(),
+        value.getUTCSeconds(),
+        value.getUTCMilliseconds(),
+      )
+    : parseDate(text);
+  assertNotFutureTransactionDate(date);
+  return date;
 }
 
 function parseBidvTable(worksheet: ExcelJS.Worksheet, header: { rowNumber: number; columns: BidvTableColumns }) {
