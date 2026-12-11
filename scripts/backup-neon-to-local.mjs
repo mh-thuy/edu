@@ -120,7 +120,7 @@ export function archiveListArgs() {
 	return ["run", "--rm", "-i", postgresClientImage, "pg_restore", "--list"];
 }
 
-// Dùng cùng bản pg_restore với lúc tạo dump (postgresClientImage), không dùng bản 16 trong container local.
+// Dùng cùng bản pg_restore với lúc tạo dump (postgresClientImage).
 export function localRestoreArgs({ passFile, port, user, database }) {
 	return [
 		"run", "--rm", "-i",
