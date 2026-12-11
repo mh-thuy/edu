@@ -53,7 +53,7 @@ async function lockTuitionFeeRows(
   `);
 }
 
-async function lockPaymentBatchRows(
+export async function lockPaymentBatchRows(
   tx: Prisma.TransactionClient,
   batchIds: string[],
 ) {
@@ -79,7 +79,7 @@ async function lockTeacherRows(
   `);
 }
 
-async function lockStudentRows(
+export async function lockStudentRows(
   tx: Prisma.TransactionClient,
   studentIds: string[],
 ) {
@@ -1604,7 +1604,7 @@ export async function createClassNoticeBatches(
   );
 }
 
-async function cancelPendingBatchInTransaction(
+export async function cancelPendingBatchInTransaction(
   tx: Prisma.TransactionClient,
   batchId: string,
   actorId: string,

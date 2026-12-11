@@ -768,8 +768,9 @@ export class TuitionService {
     data: TuitionFeeUpdate,
     actorId: string,
     auditContext?: AuditContext,
+    transaction?: Prisma.TransactionClient,
   ) {
-    return prisma.$transaction(async (tx) => {
+    const execute = async (tx: Prisma.TransactionClient) => {
       await tx.$executeRaw(
         Prisma.sql`SELECT id FROM tuition_fees WHERE id = ${id}::uuid FOR UPDATE`,
       );
@@ -845,7 +846,10 @@ export class TuitionService {
         ...balanced,
         status: getEffectiveTuitionFeeStatus(balanced.status, balanced.dueDate),
       };
-    });
+    };
+    return transaction
+      ? execute(transaction)
+      : prisma.$transaction(execute);
   }
 
   static async updateStatus(
@@ -853,8 +857,9 @@ export class TuitionService {
     data: TuitionFeeStatusUpdate,
     actorId: string,
     auditContext?: AuditContext,
+    transaction?: Prisma.TransactionClient,
   ) {
-    return prisma.$transaction(async (tx) => {
+    const execute = async (tx: Prisma.TransactionClient) => {
       const feeReference = await tx.tuitionFee.findUnique({
         where: { id },
         select: { classId: true },
@@ -931,7 +936,10 @@ export class TuitionService {
         ...balanced,
         status: getEffectiveTuitionFeeStatus(balanced.status, balanced.dueDate),
       };
-    });
+    };
+    return transaction
+      ? execute(transaction)
+      : prisma.$transaction(execute);
   }
 
   static async restoreFee(
