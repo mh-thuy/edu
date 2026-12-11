@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { ConflictError } from "../src/lib/errors";
 import { createPaymentBatch } from "../src/modules/finance/payments/services/payment-batch.service";
-import { adjustTuitionFee } from "../src/modules/finance/tuition/services/tuition-adjustment.service";
+import {
+  adjustClassTuitionFees,
+  adjustTuitionFee,
+} from "../src/modules/finance/tuition/services/tuition-adjustment.service";
 
 // Kiểm tra: điều chỉnh khoản học phí nằm trong đợt thu PENDING (hủy đợt, sửa/miễn, phát hành lại).
 // Tạo dữ liệu tạm năm 2099 và xóa khi xong. Chỉ chạy trên DB localhost, không bao giờ trên DB thật.
@@ -308,6 +311,123 @@ async function main() {
           error instanceof ConflictError && error.code === "VERSION_CONFLICT",
       );
       assert.equal(await statusOf(s.batch.id), "PENDING");
+    }
+
+    // 9. Hàng loạt: học viên 1 (A, B cùng đợt) thành công; học viên 2 bị chặn vì đợt đã ghép sao kê;
+    //    khoản của lớp khác bị từ chối; lỗi một khoản không rollback các khoản khác
+    {
+      const s = await scenario();
+      const other = await scenario();
+      const student2 = await prisma.student.create({
+        data: { code: `TST-${suffix}-s2`, fullName: "Test adjust s2" },
+      });
+      created.students.push(student2.id);
+      const enrollment2 = await prisma.classStudent.create({
+        data: { classId: s.cls.id, studentId: student2.id, status: "ACTIVE" },
+      });
+      const feeC = await prisma.tuitionFee.create({
+        data: {
+          feeNo: `TSTF-${suffix}-c`,
+          studentId: student2.id,
+          enrollmentId: enrollment2.id,
+          classId: s.cls.id,
+          billingYear: 2099,
+          billingMonth: 6,
+          billingType: "MONTHLY",
+          originalAmount: 400000,
+          finalAmount: 400000,
+          status: "UNPAID",
+          createdBy: actorId,
+          updatedBy: actorId,
+        },
+      });
+      const batchC = await createPaymentBatch(
+        {
+          tuitionFeeIds: [feeC.id],
+          paymentMethod: "BANK_TRANSFER",
+          bankAccountId: bank.id,
+          idempotencyKey: `tst-${suffix}-c`,
+        },
+        actorId,
+      );
+      const session = await prisma.bankStatementImportSession.create({
+        data: {
+          bankAccountId: bank.id,
+          fileName: "t2.xlsx",
+          bankFormat: "TEST",
+          totalRows: 1,
+          validRows: 1,
+          invalidRows: 0,
+          duplicatedRows: 0,
+          matchedRows: 0,
+          unmatchedRows: 1,
+          ignoredRows: 0,
+          performedBy: actorId,
+        },
+      });
+      const row = await prisma.bankStatementImportRow.create({
+        data: {
+          sessionId: session.id,
+          rowNo: 1,
+          transactionHash: `tst-${suffix}-c`,
+          transactionDate: new Date("2099-06-01T00:00:00Z"),
+          description: "t",
+        },
+      });
+      await prisma.bankStatementImportRowPaymentBatch.create({
+        data: { rowId: row.id, paymentBatchId: batchC.id },
+      });
+
+      const result = await adjustClassTuitionFees(
+        s.cls.id,
+        {
+          feeIds: [s.feeA.id, s.feeB.id, feeC.id, other.feeA.id],
+          change: { action: "UPDATE_AMOUNT", discountAmount: 100000 },
+          reason: "test",
+          reissueBatch: true,
+        },
+        actorId,
+      );
+      assert.deepEqual(
+        result.succeeded.map((r) => r.fee.id).sort(),
+        [s.feeA.id, s.feeB.id].sort(),
+      );
+      assert.deepEqual(
+        result.failed.map((f) => f.feeId).sort(),
+        [feeC.id, other.feeA.id].sort(),
+      );
+      assert.match(
+        result.failed.find((f) => f.feeId === feeC.id)?.reason ?? "",
+        /đang được ghép với sao kê/,
+      );
+      assert.match(
+        result.failed.find((f) => f.feeId === other.feeA.id)?.reason ?? "",
+        /không thuộc lớp này/,
+      );
+      // Học viên 1: đợt PENDING cuối cùng chứa A và B, tổng (400k-100k) x 2
+      const pending = await pendingBatches(s.student.id);
+      assert.equal(pending.length, 1);
+      assert.equal(Number(pending[0].totalAmount), 600000);
+      assert.deepEqual(
+        pending[0].allocations.map((a) => a.tuitionFeeId).sort(),
+        [s.feeA.id, s.feeB.id].sort(),
+      );
+      // Học viên 2 và lớp khác không đổi
+      assert.equal(await statusOf(batchC.id), "PENDING");
+      assert.equal(await statusOf(other.batch.id), "PENDING");
+    }
+
+    // 10. Hàng loạt EXEMPT cả A và B của cùng học viên: không còn đợt PENDING nào
+    {
+      const s = await scenario();
+      const result = await adjustClassTuitionFees(
+        s.cls.id,
+        { feeIds: [s.feeA.id, s.feeB.id], change: { action: "EXEMPT" }, reason: "test", reissueBatch: true },
+        actorId,
+      );
+      assert.equal(result.succeeded.length, 2);
+      assert.equal(result.failed.length, 0);
+      assert.equal((await pendingBatches(s.student.id)).length, 0);
     }
 
     console.log("OK: tuition-adjustment-service");

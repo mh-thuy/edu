@@ -879,6 +879,38 @@ Nếu khoản không nằm trong đợt `PENDING` thì hành vi như sửa/miễ
 chạy trong một transaction. `409 CONFLICT`: `VERSION_CONFLICT`; đợt đã ghép sao
 kê; khoản đã có payment `SUCCESS`; đợt không phải `BANK_TRANSFER`.
 
+## 19.1.4.2 Điều chỉnh học phí hàng loạt theo lớp
+
+```http
+POST /api/classes/{classId}/tuition-fees/adjust
+```
+
+Request: `{ "feeIds": ["uuid"], "reason": "...", "reissueBatch": true, "change": { ... } }`.
+`feeIds` từ 1 đến 100 khoản; `change` giống mục 19.1.4.1 (không có `version`, server
+dùng version hiện tại của từng khoản). Hàng loạt chỉ hỗ trợ số tiền giảm/phụ thu
+tuyệt đối, hạn đóng, ghi chú hoặc miễn.
+
+Response:
+
+```json
+{
+  "success": true,
+  "data": {
+    "succeeded": [
+      { "fee": { "id": "uuid", "feeNo": "HP-...", "status": "UNPAID", "finalAmount": "300000", "version": 4 }, "cancelledBatchNo": "PB-...", "newBatch": { "id": "uuid", "batchNo": "PB-...", "totalAmount": "700000" }, "studentName": "Nguyễn Văn A" }
+    ],
+    "failed": [
+      { "feeId": "uuid", "feeNo": "HP-...", "studentName": "Trần Thị B", "reason": "Đợt PB-... đang được ghép với sao kê; hãy hoàn tất đối soát trước khi điều chỉnh" }
+    ]
+  }
+}
+```
+
+Mỗi khoản được xử lý trong một transaction riêng: khoản vi phạm quy tắc nghiệp vụ
+(đã thanh toán, đợt đã ghép sao kê, không thuộc lớp, không tồn tại...) được trả về
+trong `failed` kèm lý do, các khoản khác vẫn thành công. Lỗi hệ thống không lường
+trước trả lỗi 500 và các khoản đã xử lý trước đó vẫn được giữ.
+
 ## 19.1.5 API cũ tạo thông báo chuyển khoản theo lớp
 
 ```http

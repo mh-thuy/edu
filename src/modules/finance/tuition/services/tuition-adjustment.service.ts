@@ -203,3 +203,67 @@ export async function adjustTuitionFee(
     ? execute(transaction)
     : prisma.$transaction(execute, { timeout: 60_000 });
 }
+
+export type AdjustClassTuitionFeesResult = {
+  succeeded: Array<AdjustTuitionFeeResult & { studentName: string }>;
+  failed: Array<{
+    feeId: string;
+    feeNo: string | null;
+    studentName: string | null;
+    reason: string;
+  }>;
+};
+
+// Điều chỉnh nhiều khoản của một lớp. Mỗi khoản một transaction riêng: khoản lỗi được báo lại, khoản khác vẫn thành công.
+// shortcut: xử lý tuần tự, hai khoản cùng một đợt sẽ hủy và phát hành lại đợt hai lần (đợt trung gian CANCELLED có audit); gom theo học viên khi cần.
+export async function adjustClassTuitionFees(
+  classId: string,
+  input: Omit<AdjustTuitionFeeInput, "version"> & { feeIds: string[] },
+  actorId: string,
+  auditContext?: AuditContext,
+): Promise<AdjustClassTuitionFeesResult> {
+  const feeIds = [...new Set(input.feeIds)];
+  const fees = await prisma.tuitionFee.findMany({
+    where: { id: { in: feeIds } },
+    select: {
+      id: true,
+      feeNo: true,
+      classId: true,
+      student: { select: { fullName: true } },
+    },
+  });
+  const byId = new Map(fees.map((fee) => [fee.id, fee]));
+  const result: AdjustClassTuitionFeesResult = { succeeded: [], failed: [] };
+  for (const feeId of feeIds) {
+    const fee = byId.get(feeId);
+    const info = {
+      feeId,
+      feeNo: fee?.feeNo ?? null,
+      studentName: fee?.student.fullName ?? null,
+    };
+    if (!fee) {
+      result.failed.push({ ...info, reason: "Không tìm thấy khoản học phí" });
+      continue;
+    }
+    if (fee.classId !== classId) {
+      result.failed.push({ ...info, reason: "Khoản học phí không thuộc lớp này" });
+      continue;
+    }
+    try {
+      const adjusted = await adjustTuitionFee(
+        feeId,
+        { change: input.change, reason: input.reason, reissueBatch: input.reissueBatch },
+        actorId,
+        auditContext,
+      );
+      result.succeeded.push({ ...adjusted, studentName: fee.student.fullName });
+    } catch (error) {
+      if (error instanceof ConflictError || error instanceof NotFoundError) {
+        result.failed.push({ ...info, reason: error.message });
+      } else {
+        throw error;
+      }
+    }
+  }
+  return result;
+}
