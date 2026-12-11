@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateTime } from "@/lib/date-format";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Box, Button, Paper, Stack, Typography } from "@mui/material";
 import FactCheckOutlinedIcon from "@mui/icons-material/FactCheckOutlined";
@@ -72,7 +73,7 @@ export function AttendancePage() {
       const response = await fetch("/api/attendance", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ classId, records: session.records.map(({ enrollmentId, status, note }) => ({ enrollmentId, status, note })) }) });
       if (!response.ok) throw new Error(await extractApiErrorMessage(response, "Không thể lưu điểm danh"));
       const saved = await unwrapApiResponse<{ id: string; sessionAt: string }>(response);
-      setMessage(`Đã lưu điểm danh lúc ${new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short" }).format(new Date(saved.sessionAt))}`);
+      setMessage(`Đã lưu điểm danh lúc ${formatDateTime(saved.sessionAt)}`);
       setSession(null);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Không thể lưu điểm danh"); }
     finally { setSaving(false); }

@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateTime } from "@/lib/date-format";
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import {
@@ -85,20 +86,7 @@ const refundStatusLabels: Record<string, string> = {
   COMPLETED: "Đã hoàn tất",
   CANCELLED: "Đã hủy",
 };
-const dateTime = (value: string) => {
-  const parts = new Intl.DateTimeFormat("vi-VN", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date(value));
-  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
-  return `${get("day")}/${get("month")}/${get("year")} ${get("hour")}:${get("minute")}:${get("second")}`;
-};
+const dateTime = (value: string) => formatDateTime(value, "", true);
 
 const displayPayerName = (receiverName: string | null | undefined, student: { id: string; fullName: string }) => {
   const name = receiverName?.trim();

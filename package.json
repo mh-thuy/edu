@@ -27,7 +27,9 @@
     "test:payment-history-query": "tsx scripts/payment-history-query.check.ts",
     "test:notice-query": "tsx scripts/notice-query.check.ts",
     "test:enrollment-pause-cancelled-fee": "tsx scripts/enrollment-pause-cancelled-fee.check.ts",
-    "test:class-students-left-month": "tsx scripts/class-students-left-month.check.ts"
+    "test:class-students-left-month": "tsx scripts/class-students-left-month.check.ts",
+    "test:date-format": "tsx scripts/date-format.check.ts",
+    "test:date-format-guard": "tsx scripts/date-format-guard.check.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateTime } from "@/lib/date-format";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
@@ -153,11 +154,7 @@ const currentMonth = () => {
 };
 const money = (value: number) => `${new Intl.NumberFormat("vi-VN").format(value)} VND`;
 const monthValue = (value: string) => value.slice(0, 7);
-const paymentDateValue = (value: string) => new Intl.DateTimeFormat("vi-VN", {
-  timeZone: "Asia/Ho_Chi_Minh",
-  dateStyle: "short",
-  timeStyle: "short",
-}).format(new Date(value));
+const paymentDateValue = (value: string) => formatDateTime(value);
 const feeStatusLabel: Record<string, string> = {
   UNPAID: "Chưa thu",
   PARTIAL: "Đã thu một phần",

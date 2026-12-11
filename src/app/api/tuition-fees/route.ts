@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/date-format";
 import { NextRequest } from "next/server";
 import { apiError, apiSuccess, handleApiError } from "@/lib/api";
 import { requireApiUser } from "@/lib/api-auth";
@@ -111,7 +112,7 @@ export async function GET(request: NextRequest) {
       const escape = (value: unknown) => `"${String(value ?? "").replace(/"/g, '""')}"`;
       const rows = [
         ["Mã học phí", "Mã học sinh", "Học sinh", "Lớp", "Loại phí", "Kỳ", "Học phí gốc", "Giảm giá", "Phụ phí", "Tổng phải thu", "Đã thu", "Còn nợ", "Hạn thanh toán", "Trạng thái"],
-        ...result.items.map((fee) => [fee.feeNo, fee.student.code, fee.student.fullName, fee.class.name, fee.billingType, `${fee.billingYear}-${String(fee.billingMonth).padStart(2, "0")}`, fee.originalAmount, fee.discountAmount, fee.additionalAmount, fee.finalAmount, fee.paidAmount, fee.remainingAmount, fee.dueDate?.toISOString().slice(0, 10), fee.status]),
+        ...result.items.map((fee) => [fee.feeNo, fee.student.code, fee.student.fullName, fee.class.name, fee.billingType, `${fee.billingYear}-${String(fee.billingMonth).padStart(2, "0")}`, fee.originalAmount, fee.discountAmount, fee.additionalAmount, fee.finalAmount, fee.paidAmount, fee.remainingAmount, formatDate(fee.dueDate), fee.status]),
       ];
       return new Response(`\uFEFF${rows.map((row) => row.map(escape).join(",")).join("\r\n")}`, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": "attachment; filename=tuition-fees.csv" } });
     }

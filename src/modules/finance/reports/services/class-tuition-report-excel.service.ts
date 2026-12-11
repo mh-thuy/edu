@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/date-format";
 import ExcelJS from "exceljs";
 import type { ClassTuitionReport } from "@/modules/finance/reports/services/class-tuition-report.service";
 
@@ -32,11 +33,6 @@ function styleRange(
 
 function toVietnamExcelDate(value: Date) {
   return new Date(value.getTime() + VIETNAM_OFFSET_MS);
-}
-
-function formatDate(value: string) {
-  const [year, month, day] = value.split("-");
-  return `${day}/${month}/${year}`;
 }
 
 function formatEnrollmentStatus(status: string) {

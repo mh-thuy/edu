@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDate } from "@/lib/date-format";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   Alert,
@@ -333,7 +334,7 @@ export function ClassDetailPanel({ id }: { id: string }) {
     COMPLETED: "info",
     CANCELLED: "error",
   };
-  const formatDate = (value?: string | null) => value ? new Date(value).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "Chưa xác định";
+  const formatDateOrUnknown = (value?: string | null) => formatDate(value, "Chưa xác định");
 
   return (
     <Stack spacing={{ xs: 2, md: 3 }} width="100%">
@@ -381,7 +382,7 @@ export function ClassDetailPanel({ id }: { id: string }) {
             </Stack>
             <Stack spacing={1.5}>
               <InfoRow icon={<MenuBookOutlinedIcon fontSize="small" />} label="Mã lớp" value={classData.code} />
-              <InfoRow icon={<CalendarMonthOutlinedIcon fontSize="small" />} label="Thời gian" value={`${formatDate(classData.startDate)} — ${formatDate(classData.endDate)}`} />
+              <InfoRow icon={<CalendarMonthOutlinedIcon fontSize="small" />} label="Thời gian" value={`${formatDateOrUnknown(classData.startDate)} — ${formatDateOrUnknown(classData.endDate)}`} />
               <InfoRow icon={<GroupsOutlinedIcon fontSize="small" />} label="Trạng thái" value={statusLabel[classData.status] ?? classData.status} />
             </Stack>
           </Paper>

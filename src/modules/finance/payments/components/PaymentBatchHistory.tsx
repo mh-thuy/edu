@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateTime } from "@/lib/date-format";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import {
   Alert,
@@ -67,21 +68,7 @@ type Batch = {
 
 const money = (value: number) =>
   `${new Intl.NumberFormat("vi-VN").format(value)} ₫`;
-const dateTime = (value: string) => {
-  const parts = new Intl.DateTimeFormat("vi-VN", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date(value));
-  const get = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((part) => part.type === type)?.value ?? "";
-  return `${get("day")}/${get("month")}/${get("year")} ${get("hour")}:${get("minute")}:${get("second")}`;
-};
+const dateTime = (value: string) => formatDateTime(value, "", true);
 const statusLabels: Record<string, string> = {
   PENDING: "Chờ chuyển khoản / đối soát",
   SUCCESS: "Đã thanh toán",

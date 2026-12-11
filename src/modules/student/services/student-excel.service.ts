@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/date-format";
 import ExcelJS from "exceljs";
 import type { Student } from "@prisma/client";
 
@@ -16,14 +17,6 @@ const colors = {
   green: "FFE2F0D9",
   red: "FFFCE4D6",
 };
-
-function formatDate(value: Date | null) {
-  if (!value) return "";
-
-  const day = String(value.getUTCDate()).padStart(2, "0");
-  const month = String(value.getUTCMonth() + 1).padStart(2, "0");
-  return `${day}/${month}/${value.getUTCFullYear()}`;
-}
 
 function styleCell(
   cell: ExcelJS.Cell,

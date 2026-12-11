@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDate, formatDateTime } from "@/lib/date-format";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   Alert,
@@ -104,16 +105,8 @@ const auditActionLabels: Record<string, string> = {
   PARTIAL: "Thu một phần học phí",
 };
 const money = (value: number) => `${Number(value).toLocaleString("vi-VN")} ₫`;
-const date = (value?: string | null) =>
-  value
-    ? new Date(value).toLocaleDateString("vi-VN", {
-        timeZone: "Asia/Ho_Chi_Minh",
-      })
-    : "Chưa xác định";
-const dateTime = (value: string) =>
-  new Date(value).toLocaleString("vi-VN", {
-    timeZone: "Asia/Ho_Chi_Minh",
-  });
+const date = (value?: string | null) => formatDate(value, "Chưa xác định");
+const dateTime = (value: string) => formatDateTime(value);
 
 export function TuitionDetail({
   id,

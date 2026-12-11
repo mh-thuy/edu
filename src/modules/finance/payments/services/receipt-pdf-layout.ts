@@ -1,3 +1,4 @@
+import { formatDateTime } from "@/lib/date-format";
 import { PDFDocument, rgb } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import { getPdfBoldFontBytes, getPdfFontBytes } from "@/lib/pdf-font";
@@ -23,20 +24,7 @@ type ReceiptPdfData = {
 
 const money = (value: number) => new Intl.NumberFormat("vi-VN").format(value);
 
-const formatVietnamDateTime = (value: Date) => {
-  const parts = new Intl.DateTimeFormat("vi-VN", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(value);
-  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
-  return `${get("day")}/${get("month")}/${get("year")} ${get("hour")}:${get("minute")}:${get("second")}`;
-};
+const formatVietnamDateTime = (value: Date) => formatDateTime(value, "", true);
 
 export async function renderReceiptPdf({
   receiptNo,

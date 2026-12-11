@@ -154,7 +154,7 @@ const form = useForm<FormData>({
 * Dùng MUI.
 * Status dùng Chip.
 * Tiền format VND.
-* Ngày format `dd/MM/yyyy`.
+* Ngày format `dd/MM/yyyy`; luôn dùng `formatDate`/`formatDateTime` từ `src/lib/date-format.ts`, không tự format (`toLocaleDateString`, `Intl.DateTimeFormat`). `npm run test:date-format-guard` chặn vi phạm.
 * Không dùng select dài cho student/class/teacher.
 * Dùng dialog chọn dữ liệu.
 

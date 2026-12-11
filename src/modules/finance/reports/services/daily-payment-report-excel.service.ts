@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/date-format";
 import ExcelJS from "exceljs";
 import type { DailyPaymentReport } from "@/modules/finance/reports/services/daily-payment-report.service";
 
@@ -21,11 +22,6 @@ const colors = {
   white: "FFFFFFFF",
   red: "FFC00000",
 };
-
-function formatDate(value: string) {
-  const [year, month, day] = value.split("-");
-  return `${day}/${month}/${year}`;
-}
 
 function toVietnamExcelDate(value: Date) {
   // ExcelJS serializes Date values without a timezone. Shift the instant so

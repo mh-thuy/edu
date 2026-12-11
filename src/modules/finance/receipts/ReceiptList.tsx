@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateTime } from "@/lib/date-format";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import {
@@ -77,20 +78,7 @@ const paymentMethodLabels: Record<string, string> = {
   QR: "QR ngân hàng",
 };
 
-const dateTime = (value: string) => {
-  const parts = new Intl.DateTimeFormat("vi-VN", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date(value));
-  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
-  return `${get("day")}/${get("month")}/${get("year")} ${get("hour")}:${get("minute")}:${get("second")}`;
-};
+const dateTime = (value: string) => formatDateTime(value, "", true);
 
 export function ReceiptList() {
   const [items, setItems] = useState<Receipt[]>([]);

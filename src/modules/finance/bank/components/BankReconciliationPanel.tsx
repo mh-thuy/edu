@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateTime } from "@/lib/date-format";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
@@ -125,23 +126,7 @@ const formatFileSize = (bytes: number) => {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
-const formatTransactionDate = (value: string) => {
-  const date = new Date(value);
-  const datePart = date.toLocaleDateString("vi-VN", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
-  const timePart = date.toLocaleTimeString("vi-VN", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  });
-  return `${datePart} ${timePart}`;
-};
+const formatTransactionDate = (value: string) => formatDateTime(value, value, true);
 const steps = ["Chọn tài khoản và file", "Phân tích", "Đối soát"];
 const reconciliationLabels: Record<string, string> = {
   AUTO_MATCHED: "Tự động khớp",

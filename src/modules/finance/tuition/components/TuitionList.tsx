@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDate } from "@/lib/date-format";
 import DownloadOutlinedIcon from "@mui/icons-material/DownloadOutlined";
 import RefreshOutlinedIcon from "@mui/icons-material/RefreshOutlined";
 import SearchOutlinedIcon from "@mui/icons-material/SearchOutlined";
@@ -314,7 +315,7 @@ export function TuitionList() {
               <TableCell sx={{ minWidth: { xs: 120, md: 125 } }}><Typography variant="body2" fontWeight={600}>{`${String(item.billingMonth).padStart(2, "0")}/${item.billingYear}`}</Typography><Typography variant="caption" color="text.secondary">{item.class?.name || "-"}</Typography></TableCell>
               <TableCell sx={{ minWidth: { xs: 140, md: 145 } }}><Typography variant="body2" fontWeight={800}>{money(item.finalAmount)}</Typography><Typography variant="caption" color="text.secondary">Đã thu {money(item.paidAmount)}</Typography></TableCell>
               <TableCell sx={{ minWidth: { xs: 115, md: 120 } }}><Typography fontWeight={800} color={Number(item.remainingAmount) > 0 ? "error.main" : "success.main"}>{money(item.remainingAmount)}</Typography></TableCell>
-              <TableCell sx={{ minWidth: { xs: 135, md: 140 } }}><Typography variant="body2">{item.dueDate ? new Date(item.dueDate).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "-"}</Typography><Chip size="small" color={colors[item.status]} label={labels[item.status]} sx={{ mt: 0.75 }} /></TableCell>
+              <TableCell sx={{ minWidth: { xs: 135, md: 140 } }}><Typography variant="body2">{formatDate(item.dueDate, "-")}</Typography><Chip size="small" color={colors[item.status]} label={labels[item.status]} sx={{ mt: 0.75 }} /></TableCell>
               <TableCell align="right" sx={{ minWidth: 250 }}><Stack direction="row" justifyContent="flex-end" spacing={0.5} flexWrap="wrap" useFlexGap>{item.paymentAllocations?.[0]?.paymentBatch && <Button component="a" href={`/api/payment-batches/${item.paymentAllocations[0].paymentBatch.id}/notice/pdf`} size="small" variant="outlined" startIcon={<DownloadOutlinedIcon />}>Xuất thông báo tổng</Button>}{(item.status === "UNPAID" || item.status === "PARTIAL" || item.status === "OVERDUE") && <Button component={Link} href={`/admin/tuition-fees/payment?tuitionFeeId=${item.id}`} size="small" variant="contained">{item.status === "PARTIAL" ? "Thu phần còn lại" : "Thu tiền"}</Button>}</Stack></TableCell>
             </TableRow>)}
             {!loading && !items.length && <TableRow><TableCell colSpan={7}><Typography sx={{ p: 4, textAlign: "center" }} color="text.secondary">Không có học phí phù hợp</Typography></TableCell></TableRow>}

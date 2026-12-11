@@ -1,3 +1,4 @@
+import { formatDate as formatDateValue, formatDateTime as formatDateTimeValue } from "@/lib/date-format";
 import ExcelJS from "exceljs";
 import { Prisma } from "@prisma/client";
 import type {
@@ -49,29 +50,11 @@ function bold(cell: ExcelJS.Cell, color = colors.navy) {
 function formatDate(value: string | null) {
   if (!value) return "-";
   if (/^\d{2}\/\d{2}\/\d{4}$/.test(value)) return value;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString("vi-VN", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
+  return formatDateValue(value, value);
 }
 
 function formatDateTime(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString("vi-VN", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  });
+  return formatDateTimeValue(value, value, true);
 }
 
 function applyHeader(row: ExcelJS.Row, headers: string[]) {

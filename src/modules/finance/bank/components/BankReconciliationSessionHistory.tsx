@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDate as formatDateValue, formatDateTime } from "@/lib/date-format";
 import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
@@ -41,13 +42,11 @@ type SessionList = { sessions: Session[]; total: number; page: number; pageSize:
 const DEFAULT_PAGE_SIZE = 20;
 
 function formatDate(value: string | null) {
-  if (!value) return "—";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
+  return formatDateValue(value, "—");
 }
 
 function formatCreatedAt(value: string) {
-  return new Date(value).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
+  return formatDateTime(value);
 }
 
 export function BankReconciliationSessionHistory() {
