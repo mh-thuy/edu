@@ -50,6 +50,7 @@ export function AttendanceCalendarPage() {
   const [loadingSessions, setLoadingSessions] = useState(false);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const monthRequestId = useRef(0);
@@ -120,6 +121,8 @@ export function AttendanceCalendarPage() {
   }, [sessions]);
   const selectedDaySessions = sessionsByDate.get(selectedDate) ?? [];
   const today = vietnamDateKey(new Date());
+  const shownMonthKey = shownMonth.year + "-" + String(shownMonth.month + 1).padStart(2, "0");
+  const hasMonthSessions = sessions.some((item) => vietnamDateKey(item.sessionAt).slice(0, 7) === shownMonthKey);
   const presentCount = session?.records.filter((record) => record.status === "PRESENT").length ?? 0;
   const absentCount = session ? session.records.length - presentCount : 0;
 
@@ -147,6 +150,23 @@ export function AttendanceCalendarPage() {
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Không thể cập nhật điểm danh"); }
     finally { setSaving(false); }
   };
+  const exportAttendance = async () => {
+    if (!classId || !hasMonthSessions) return;
+    setExporting(true); setError("");
+    try {
+      const response = await fetch(`/api/attendance/export?classId=${encodeURIComponent(classId)}&month=${shownMonthKey}`);
+      if (!response.ok) throw new Error(await extractApiErrorMessage(response, "Không thể xuất báo cáo điểm danh"));
+      const fileUrl = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = fileUrl;
+      link.download = `bao-cao-diem-danh-${(selectedClass?.classCode ?? "lop").replace(/[^A-Za-z0-9_-]/g, "-")}-${shownMonthKey}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(fileUrl), 1000);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Không thể xuất báo cáo điểm danh"); }
+    finally { setExporting(false); }
+  };
   const moveMonth = (delta: number) => setShownMonth((current) => { const next = new Date(Date.UTC(current.year, current.month + delta, 1)); return { year: next.getUTCFullYear(), month: next.getUTCMonth() }; });
 
   return <Stack spacing={2.5}>
@@ -171,6 +191,7 @@ export function AttendanceCalendarPage() {
       onClose={() => setClassDialogOpen(false)}
       onSelect={(item) => {
         setClassId(item.classId);
+        setSessions([]);
         setSelectedDate("");
         setSession(null);
       }}
@@ -178,13 +199,16 @@ export function AttendanceCalendarPage() {
     {error && <Alert severity="error">{error}</Alert>}
     {message && !selectedDate && <Alert severity="success" onClose={() => setMessage("")}>{message}</Alert>}
     <Paper sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
-      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2, px: { xs: 0, sm: 0.5 } }}>
-        <IconButton aria-label="Tháng trước" onClick={() => moveMonth(-1)} sx={{ border: 1, borderColor: "divider", borderRadius: 2 }}><ArrowBackIosNewOutlinedIcon fontSize="small" /></IconButton>
-        <Stack alignItems="center" spacing={0.25}>
-          <Typography variant="h6" textTransform="capitalize" fontWeight={700}>{monthLabel(shownMonth.year, shownMonth.month)}</Typography>
-          {shownMonth.year + "-" + String(shownMonth.month + 1).padStart(2, "0") === today.slice(0, 7) && <Typography variant="caption" color="text.secondary">Tháng hiện tại</Typography>}
+      <Stack direction={{ xs: "column", sm: "row" }} alignItems="center" justifyContent="space-between" spacing={1} sx={{ mb: 2, px: { xs: 0, sm: 0.5 } }}>
+        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ width: { xs: "100%", sm: "auto" }, flex: { sm: 1 } }}>
+          <IconButton aria-label="Tháng trước" onClick={() => moveMonth(-1)} sx={{ border: 1, borderColor: "divider", borderRadius: 2 }}><ArrowBackIosNewOutlinedIcon fontSize="small" /></IconButton>
+          <Stack alignItems="center" spacing={0.25}>
+            <Typography variant="h6" textTransform="capitalize" fontWeight={700}>{monthLabel(shownMonth.year, shownMonth.month)}</Typography>
+            {shownMonthKey === today.slice(0, 7) && <Typography variant="caption" color="text.secondary">Tháng hiện tại</Typography>}
+          </Stack>
+          <IconButton aria-label="Tháng sau" onClick={() => moveMonth(1)} sx={{ border: 1, borderColor: "divider", borderRadius: 2 }}><ArrowForwardIosOutlinedIcon fontSize="small" /></IconButton>
         </Stack>
-        <IconButton aria-label="Tháng sau" onClick={() => moveMonth(1)} sx={{ border: 1, borderColor: "divider", borderRadius: 2 }}><ArrowForwardIosOutlinedIcon fontSize="small" /></IconButton>
+        <Button size="small" variant="outlined" onClick={() => void exportAttendance()} disabled={exporting || loadingSessions || !hasMonthSessions} sx={{ minHeight: 36, alignSelf: { xs: "center", sm: "auto" } }}>{exporting ? "Đang xuất..." : "Xuất Excel"}</Button>
       </Stack>
       {loadingSessions && <LoadingState label="Đang tải lịch điểm danh..." minHeight={120} />}
       {!loadingSessions && <Box role="grid" aria-label={"Lịch điểm danh " + monthLabel(shownMonth.year, shownMonth.month)} sx={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: { xs: 0.25, sm: 0.75 } }}>

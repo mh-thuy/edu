@@ -1103,6 +1103,7 @@ GET /api/attendance?classId={uuid}
 GET /api/attendance?classId={uuid}&fromDate=YYYY-MM-DD&toDate=YYYY-MM-DD
 GET /api/attendance?classId={uuid}&newSession=true
 GET /api/attendance?sessionId={uuid}
+GET /api/attendance/export?classId={uuid}&month=YYYY-MM
 POST /api/attendance
 PUT /api/attendance
 ```
@@ -1122,6 +1123,11 @@ kể cả khi cùng lớp đã có phiên trong ngày.
 `PUT` nhận `sessionId` và danh sách enrollment để cập nhật phiên đã lưu. Backend
 xác minh quyền truy cập, kiểm tra roster và lưu các dòng điểm danh cùng audit
 log trong transaction. Thời điểm tạo phiên không thay đổi khi sửa.
+
+`GET /api/attendance/export` tải báo cáo Excel của lớp và tháng được chọn. Mỗi
+môn có một sheet, mỗi học viên một dòng và mỗi phiên đã lưu một cột. User liên
+kết giáo viên chỉ xuất được các môn đang được phân công; tháng chưa có phiên
+điểm danh đã lưu trả lỗi `CONFLICT`.
 
 # 19.4 Báo cáo đối soát ngân hàng theo ngày
 

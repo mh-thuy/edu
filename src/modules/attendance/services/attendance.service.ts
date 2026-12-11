@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { ConflictError, NotFoundError } from "@/lib/errors";
-import { getVietnamCalendarDateStart, getVietnamDate, getVietnamDayEndExclusive, parseVietnamDateStart } from "@/lib/vietnam-time";
+import { getVietnamCalendarDateStart, getVietnamDate, getVietnamDayEndExclusive, getVietnamMonthRange, parseVietnamDateStart } from "@/lib/vietnam-time";
 import type { AttendanceCreate, AttendanceQuery, AttendanceUpdate } from "@/modules/attendance/schemas/attendance.schema";
 
 type EnrollmentClient = Pick<Prisma.TransactionClient, "classStudent">;
@@ -187,6 +187,57 @@ export async function getAttendanceSessions(classId: string, filter: AttendanceQ
     },
     items: sessions.map(({ _count, ...session }) => ({ ...session, studentCount: _count.records })),
     pagination: { page: filter.page, pageSize: filter.pageSize, total, totalPages: Math.ceil(total / filter.pageSize) },
+  };
+}
+
+export async function getAttendanceExport(classId: string, month: string, teacherId: string | null) {
+  const range = getVietnamMonthRange(month);
+  if (!range) throw new ConflictError("Tháng xuất báo cáo không hợp lệ");
+
+  const assignments = await prisma.classSubject.findMany({
+    where: { classId, ...(teacherId ? { teacherId } : {}) },
+    select: {
+      id: true,
+      subject: { select: { name: true } },
+      class: { select: { code: true } },
+    },
+  });
+  if (!assignments.length) throw new NotFoundError("Không tìm thấy lớp hoặc bạn không được phân công");
+
+  const sessions = await prisma.attendanceSession.findMany({
+    where: { classSubjectId: { in: assignments.map(({ id }) => id) }, sessionAt: { gte: range.start, lt: range.end } },
+    orderBy: [{ classSubjectId: "asc" }, { sessionAt: "asc" }],
+    select: {
+      classSubjectId: true,
+      sessionAt: true,
+      records: {
+        select: {
+          status: true,
+          enrollment: { select: { student: { select: { code: true, fullName: true } } } },
+        },
+      },
+    },
+  });
+  if (!sessions.length) throw new ConflictError("Tháng này chưa có phiên điểm danh đã lưu");
+
+  const subjects = new Map(assignments.map((assignment) => [assignment.id, { subjectName: assignment.subject.name, sessions: [] as {
+    sessionAt: Date;
+    records: { studentCode: string; studentName: string; status: "PRESENT" | "ABSENT" }[];
+  }[] }]));
+  for (const session of sessions) {
+    subjects.get(session.classSubjectId)?.sessions.push({
+      sessionAt: session.sessionAt,
+      records: session.records.map(({ status, enrollment }) => ({
+        studentCode: enrollment.student.code,
+        studentName: enrollment.student.fullName,
+        status,
+      })),
+    });
+  }
+
+  return {
+    classCode: assignments[0]?.class.code ?? "lop",
+    subjects: [...subjects.values()].filter((subject) => subject.sessions.length),
   };
 }
 

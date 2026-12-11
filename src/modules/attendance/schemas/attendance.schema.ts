@@ -53,6 +53,11 @@ export const attendanceUpdateSchema = z.object({
   records: z.array(recordSchema).min(1),
 });
 
+export const attendanceExportQuerySchema = z.object({
+  classId: z.string().uuid(),
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Tháng không hợp lệ"),
+});
+
 export type AttendanceQuery = z.infer<typeof attendanceQuerySchema>;
 export type AttendanceCreate = z.infer<typeof attendanceCreateSchema>;
 export type AttendanceUpdate = z.infer<typeof attendanceUpdateSchema>;
