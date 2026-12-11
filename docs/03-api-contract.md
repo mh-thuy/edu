@@ -877,7 +877,7 @@ Response:
 Nếu khoản không nằm trong đợt `PENDING` thì hành vi như sửa/miễn thông thường
 (`cancelledBatchNo` và `newBatch` là `null`). Hủy đợt, sửa khoản và tạo đợt mới
 chạy trong một transaction. `409 CONFLICT`: `VERSION_CONFLICT`; đợt đã ghép sao
-kê; khoản đã có payment `SUCCESS`; đợt không phải `BANK_TRANSFER`.
+kê; khoản đã có payment `SUCCESS`; đợt không phải `BANK_TRANSFER`; yêu cầu không thay đổi giá trị nào.
 
 ## 19.1.4.2 Điều chỉnh học phí hàng loạt theo lớp
 

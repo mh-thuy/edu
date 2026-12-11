@@ -549,6 +549,10 @@ Ghi audit log cho từng bước
   độc lập; khoản lỗi được báo kèm lý do, các khoản khác vẫn thành công. Hàng loạt
   chỉ hỗ trợ số tiền giảm/phụ thu tuyệt đối, hạn đóng, ghi chú hoặc miễn; không có
   giảm theo phần trăm.
+- Yêu cầu không làm thay đổi giá trị nào của khoản bị từ chối ("Không có thay đổi nào so
+  với học phí hiện tại"), để không hủy đợt và QR đã gửi phụ huynh một cách vô ích.
+- Khoản đang được thu một phần trong đợt (số tiền trong đợt nhỏ hơn học phí) giữ số tiền đó ở
+  đợt mới, tối đa bằng học phí mới; khoản thu đủ học phí thì đợt mới thu đủ học phí mới.
 - Học phí gốc (đơn giá môn) vẫn không sửa bằng thao tác này.
 
 ---

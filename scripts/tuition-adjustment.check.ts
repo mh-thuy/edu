@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   getTuitionFeeAdjustBlock,
+  isNoopAdjustment,
   planReissuedBatch,
 } from "../src/modules/finance/tuition/utils/tuition-adjustment";
 import { getTuitionFeeAmountEditBlock } from "../src/modules/finance/tuition/utils/tuition-amount-edit";
@@ -40,6 +41,40 @@ assert.equal(
   planReissuedBatch([allocations[0]], { feeId: "a", exempted: true }),
   null,
 );
+
+// I2: khoản được thu một phần (allocation < học phí cũ) không bị đẩy lên toàn bộ học phí mới
+const one = (amount: string) => [{ tuitionFeeId: "a", amount }];
+assert.deepEqual(
+  planReissuedBatch(one("400"), { feeId: "a", exempted: false, newAmount: "450", oldFinalAmount: "400" })?.amounts,
+  { a: "450" },
+);
+assert.deepEqual(
+  planReissuedBatch(one("400"), { feeId: "a", exempted: false, newAmount: "300", oldFinalAmount: "400" })?.amounts,
+  { a: "300" },
+);
+assert.deepEqual(
+  planReissuedBatch(one("200"), { feeId: "a", exempted: false, newAmount: "450", oldFinalAmount: "400" })?.amounts,
+  { a: "200" },
+);
+assert.deepEqual(
+  planReissuedBatch(one("200"), { feeId: "a", exempted: false, newAmount: "150", oldFinalAmount: "400" })?.amounts,
+  { a: "150" },
+);
+
+// I3: gửi lại đúng giá trị hiện tại không phải là một thay đổi
+const current = { discountAmount: "0.00", additionalAmount: "50000", dueDate: "2099-06-30", note: null };
+assert.equal(isNoopAdjustment({ action: "UPDATE_AMOUNT", discountAmount: 0 }, current), true);
+assert.equal(
+  isNoopAdjustment(
+    { action: "UPDATE_AMOUNT", additionalAmount: 50000, dueDate: "2099-06-30", note: null },
+    current,
+  ),
+  true,
+);
+assert.equal(isNoopAdjustment({ action: "UPDATE_AMOUNT", discountAmount: 1 }, current), false);
+assert.equal(isNoopAdjustment({ action: "UPDATE_AMOUNT", note: "x" }, current), false);
+assert.equal(isNoopAdjustment({ action: "UPDATE_AMOUNT", dueDate: null }, current), false);
+assert.equal(isNoopAdjustment({ action: "EXEMPT" }, current), false);
 
 const parsed = tuitionAdjustSchema.parse({
   version: 1,

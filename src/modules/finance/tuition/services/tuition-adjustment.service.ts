@@ -16,6 +16,7 @@ import type { TuitionAdjustChange } from "@/modules/finance/tuition/schemas/tuit
 import { TuitionService } from "@/modules/finance/tuition/services/tuition.service";
 import {
   getTuitionFeeAdjustBlock,
+  isNoopAdjustment,
   planReissuedBatch,
 } from "@/modules/finance/tuition/utils/tuition-adjustment";
 
@@ -102,22 +103,51 @@ export async function adjustTuitionFee(
   ): Promise<AdjustTuitionFeeResult> => {
     const fee = await tx.tuitionFee.findUnique({
       where: { id: feeId },
-      select: { id: true, studentId: true, classId: true, version: true, status: true },
+      select: {
+        id: true,
+        studentId: true,
+        classId: true,
+        version: true,
+        status: true,
+        finalAmount: true,
+        discountAmount: true,
+        additionalAmount: true,
+        dueDate: true,
+        note: true,
+      },
     });
     if (!fee) throw new NotFoundError("Không tìm thấy khoản học phí");
-    // Thứ tự khóa: lớp → học viên → đợt thu → khoản (khớp createClassTuitionFees và restructurePendingBatches).
+    // Không đổi gì thì không hủy đợt/QR đã gửi phụ huynh một cách vô ích.
+    if (
+      isNoopAdjustment(input.change, {
+        discountAmount: fee.discountAmount.toString(),
+        additionalAmount: fee.additionalAmount.toString(),
+        dueDate: fee.dueDate?.toISOString().slice(0, 10) ?? null,
+        note: fee.note,
+      })
+    )
+      throw new ConflictError("Không có thay đổi nào so với học phí hiện tại");
+    // Thứ tự khóa: lớp → tài khoản ngân hàng → học viên → đợt thu → khoản.
+    // Tài khoản ngân hàng phải trước học viên, giống createClassNoticeBatches; ngược lại sẽ deadlock (40P01).
     await tx.$executeRaw(
       Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(${`class:${fee.classId}`}))`,
     );
-    await lockStudentRows(tx, [fee.studentId]);
-
     const pendingAllocations = await tx.paymentAllocation.findMany({
       where: {
         tuitionFeeId: feeId,
         paymentBatch: { status: PaymentBatchStatus.PENDING },
       },
-      select: { paymentBatchId: true },
+      select: {
+        paymentBatchId: true,
+        paymentBatch: { select: { bankAccountId: true } },
+      },
     });
+    const bankAccountId = pendingAllocations[0]?.paymentBatch.bankAccountId;
+    if (bankAccountId)
+      await tx.$executeRaw(
+        Prisma.sql`SELECT id FROM bank_accounts WHERE id = ${bankAccountId}::uuid FOR UPDATE`,
+      );
+    await lockStudentRows(tx, [fee.studentId]);
     const version = input.version ?? fee.version;
 
     const [pendingAllocation] = pendingAllocations;
@@ -170,6 +200,7 @@ export async function adjustTuitionFee(
             feeId,
             exempted: input.change.action === "EXEMPT",
             newAmount: updated.finalAmount.toString(),
+            oldFinalAmount: fee.finalAmount.toString(),
           },
         )
       : null;

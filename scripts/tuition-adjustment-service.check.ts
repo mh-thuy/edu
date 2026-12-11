@@ -39,7 +39,7 @@ async function main() {
   created.banks.push(bank.id);
 
   // Một học viên, hai khoản 400.000 (tháng 6, 7/2099) cùng nằm trong một đợt PENDING.
-  async function scenario() {
+  async function scenario(partialA?: number) {
     const n = ++seq;
     const student = await prisma.student.create({
       data: { code: `TST-${suffix}-${n}`, fullName: `Test adjust ${n}` },
@@ -74,6 +74,7 @@ async function main() {
     const batch = await createPaymentBatch(
       {
         tuitionFeeIds: [feeA.id, feeB.id],
+        ...(partialA ? { amounts: { [feeA.id]: String(partialA) } } : {}),
         paymentMethod: "BANK_TRANSFER",
         bankAccountId: bank.id,
         idempotencyKey: `tst-${suffix}-${n}`,
@@ -428,6 +429,75 @@ async function main() {
       assert.equal(result.succeeded.length, 2);
       assert.equal(result.failed.length, 0);
       assert.equal((await pendingBatches(s.student.id)).length, 0);
+    }
+
+    // 11. Review I2: khoản thu một phần (200k/400k) giữ 200k khi thêm phụ phí, không bị đẩy lên toàn bộ
+    {
+      const s = await scenario(200000);
+      const result = await adjustTuitionFee(
+        s.feeA.id,
+        {
+          change: { action: "UPDATE_AMOUNT", additionalAmount: 50000 },
+          reason: "test",
+          reissueBatch: true,
+          version: s.feeA.version,
+        },
+        actorId,
+      );
+      assert.equal(Number(result.newBatch?.totalAmount), 600000);
+    }
+
+    // 12. Review I3: gửi đúng giá trị hiện tại thì bị từ chối, đợt cũ vẫn PENDING
+    {
+      const s = await scenario();
+      await assert.rejects(
+        adjustTuitionFee(
+          s.feeA.id,
+          {
+            change: { action: "UPDATE_AMOUNT", discountAmount: 0, additionalAmount: 0 },
+            reason: "test",
+            reissueBatch: true,
+            version: s.feeA.version,
+          },
+          actorId,
+        ),
+        (error: unknown) =>
+          error instanceof ConflictError && /Không có thay đổi/.test(error.message),
+      );
+      assert.equal(await statusOf(s.batch.id), "PENDING");
+      const unchanged = await prisma.tuitionFee.findUniqueOrThrow({ where: { id: s.feeA.id } });
+      assert.equal(unchanged.version, s.feeA.version);
+    }
+
+    // 13. Review I1: luồng tạo thông báo theo lớp khóa tài khoản ngân hàng rồi mới khóa học viên;
+    //     điều chỉnh phải khóa cùng thứ tự, nếu không sẽ deadlock (40P01)
+    {
+      const s = await scenario();
+      const holder = prisma.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SELECT id FROM bank_accounts WHERE id = ${bank.id}::uuid FOR UPDATE`;
+          await new Promise((resolve) => setTimeout(resolve, 600));
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${s.student.id}))`;
+        },
+        { timeout: 20000 },
+      );
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      const adjust = adjustTuitionFee(
+        s.feeA.id,
+        {
+          change: { action: "UPDATE_AMOUNT", discountAmount: 5000 },
+          reason: "test",
+          reissueBatch: true,
+          version: s.feeA.version,
+        },
+        actorId,
+      );
+      const settled = await Promise.allSettled([holder, adjust]);
+      assert.deepEqual(
+        settled.map((r) => r.status),
+        ["fulfilled", "fulfilled"],
+        `deadlock: ${JSON.stringify(settled.map((r) => r.status === "rejected" ? String(r.reason).slice(0, 120) : "ok"))}`,
+      );
     }
 
     console.log("OK: tuition-adjustment-service");
