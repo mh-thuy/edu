@@ -994,6 +994,29 @@ phương thức `BANK_TRANSFER`. PDF gộp có thể chứa nhiều học sinh v
 khoản nhận tiền; từng thông báo dùng QR và snapshot tài khoản riêng của batch.
 Response thành công là file PDF gộp các thông báo.
 
+### 19.1.7.1 Tách hoặc gộp đợt đang chờ
+
+```http
+POST /api/payment-batches/restructure
+```
+
+```json
+{
+  "operation": "SPLIT",
+  "sourceBatchId": "uuid",
+  "selectedFeeIds": ["uuid", "uuid"],
+  "reason": "Phụ huynh trả trước 2 khoản",
+  "idempotencyKey": "split-20261231-0001"
+}
+```
+
+- `selectedFeeIds` (tùy chọn, 1–100 UUID): tạo hai đợt, `batches[0]` gồm các khoản đã
+  chọn và `batches[1]` gồm các khoản còn lại. Không gửi thì mỗi khoản thành một đợt.
+- Gộp dùng `operation: "MERGE"` với `batchIds` (2–100 UUID) thay cho `sourceBatchId`.
+- Response: `{ "batches": [{ "id", "batchNo", "totalAmount" }] }`.
+- Trả `409 CONFLICT` khi khoản không thuộc đợt, chọn hết các khoản, đợt không còn
+  `PENDING`, không phải chuyển khoản, đã ghép sao kê hoặc tài khoản ngừng hoạt động.
+
 ---
 
 ## 19.1.8 Ngày nhận khi thanh toán tiền mặt

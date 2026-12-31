@@ -1657,12 +1657,21 @@ export async function restructurePendingBatches(
         : [...new Set(data.batchIds)];
     const batchRefs = await tx.paymentBatch.findMany({
       where: { id: { in: batchIds } },
-      select: { studentId: true },
+      select: { studentId: true, bankAccountId: true },
     });
     if (batchRefs.length !== batchIds.length) {
       throw new NotFoundError("Không tìm thấy đầy đủ các đợt thanh toán");
     }
-    // Lock student then batches (sorted) before reading allocations, same order as other batch flows.
+    // Lock bank account → student → batches (sorted) before reading allocations, same order as
+    // createClassNoticeBatches; locking the student first deadlocks with it (40P01).
+    const bankAccountIds = [
+      ...new Set(batchRefs.flatMap((batch) => batch.bankAccountId ?? [])),
+    ];
+    if (bankAccountIds.length) {
+      await tx.$executeRaw(
+        Prisma.sql`SELECT id FROM bank_accounts WHERE id IN (${Prisma.join(bankAccountIds.map((id) => Prisma.sql`${id}::uuid`))}) ORDER BY id FOR UPDATE`,
+      );
+    }
     await lockStudentRows(
       tx,
       batchRefs.map((batch) => batch.studentId),
@@ -1712,10 +1721,31 @@ export async function restructurePendingBatches(
       );
     }
 
-    const groups =
-      data.operation === "SPLIT"
-        ? allocations.map((allocation) => [allocation])
-        : [allocations];
+    let groups = [allocations];
+    if (data.operation === "SPLIT" && data.selectedFeeIds) {
+      const selectedFeeIds = new Set(data.selectedFeeIds);
+      const selected = allocations.filter((allocation) =>
+        selectedFeeIds.has(allocation.tuitionFeeId),
+      );
+      if (selected.length !== selectedFeeIds.size) {
+        throw new ConflictError(
+          "Khoản học phí được chọn không thuộc đợt thanh toán này",
+        );
+      }
+      if (selected.length === allocations.length) {
+        throw new ConflictError(
+          "Phải để lại ít nhất một khoản ở đợt còn lại",
+        );
+      }
+      groups = [
+        selected,
+        allocations.filter(
+          (allocation) => !selectedFeeIds.has(allocation.tuitionFeeId),
+        ),
+      ];
+    } else if (data.operation === "SPLIT") {
+      groups = allocations.map((allocation) => [allocation]);
+    }
     for (const batch of sourceBatches) {
       await cancelPendingBatchInTransaction(
         tx,

@@ -650,6 +650,30 @@ batch tương ứng.
 
 ---
 
+## 10.4 Tách và gộp đợt đang chờ
+
+Đợt `BANK_TRANSFER` đang `PENDING` có từ hai khoản trở lên được tách theo một
+trong hai kiểu, chạy trong một transaction:
+
+```text
+Tách khoản sẽ thanh toán: đợt cũ → một đợt gồm các khoản đã chọn + một đợt gồm các khoản còn lại
+Tách từng khoản riêng: đợt cũ → mỗi khoản một đợt
+```
+
+- Phải chọn ít nhất một khoản và để lại ít nhất một khoản. Số tiền phân bổ của
+  từng khoản và tài khoản nhận tiền giữ nguyên.
+- Đợt cũ chuyển `CANCELLED`, QR và thông báo cũ không còn đúng; nhân viên phải gửi
+  lại thông báo của đợt mới. Lý do là bắt buộc và được lưu audit log.
+- Không tách hoặc gộp đợt đã ghép với dòng sao kê, đợt tiền mặt, hoặc các đợt khác
+  học sinh/tài khoản nhận tiền.
+- Nếu phụ huynh đã chuyển khoản theo QR cũ: tách đợt trước, rồi import (hoặc import
+  lại) sao kê và chọn đúng đợt theo kỳ học phí, vì nội dung chuyển khoản vẫn mang mã
+  đợt cũ.
+- Thao tác này không chia nhỏ một khoản. Muốn thu một phần của một khoản thì hủy đợt
+  rồi nhập số tiền ở màn hình `Thu học phí`.
+
+---
+
 # 11. Payment Rules
 
 ## 11.1 Payment Amount

@@ -100,6 +100,7 @@ export const pendingBatchRestructureSchema = z.discriminatedUnion("operation", [
   z.object({
     operation: z.literal("SPLIT"),
     sourceBatchId: z.string().uuid(),
+    selectedFeeIds: z.array(z.string().uuid()).min(1).max(100).optional(),
     reason: z.string().trim().min(1, "Lý do là bắt buộc").max(500),
     idempotencyKey: z.string().trim().min(1).max(150),
   }),
