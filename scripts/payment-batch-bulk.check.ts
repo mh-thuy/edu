@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   mergeableGroups,
+  sortByPeriod,
   splitPreview,
   splittableBatches,
 } from "../src/modules/finance/payments/components/payment-batch-bulk";
@@ -29,5 +30,10 @@ assert.deepEqual([preview.selectedTotal, preview.restTotal, preview.valid], [590
 assert.deepEqual([preview.selected.length, preview.rest.length], [2, 2]);
 assert.equal(splitPreview(four, []).valid, false);
 assert.equal(splitPreview(four, ["1", "2", "3", "4"]).valid, false);
+
+const m = (billingYear: number, billingMonth: number) => ({ tuitionFee: { billingYear, billingMonth } });
+const shuffled = [m(2027, 1), m(2026, 12), m(2026, 9)];
+assert.deepEqual(sortByPeriod(shuffled), [m(2026, 9), m(2026, 12), m(2027, 1)]);
+assert.deepEqual(shuffled[0], m(2027, 1), "không được đổi mảng gốc");
 
 console.log("payment-batch-bulk: OK");

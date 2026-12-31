@@ -1222,12 +1222,6 @@ môn có một sheet, mỗi học viên một dòng và mỗi phiên đã lưu m
 kết giáo viên chỉ xuất được các môn đang được phân công; tháng chưa có phiên
 điểm danh đã lưu trả lỗi `CONFLICT`.
 
-## 19.3.1 Đợt gợi ý khi import sao kê
-
-Mỗi khoản trong đợt đã khớp hoặc đợt gợi ý của kết quả import có
-`tuitionFee.billingYear` và `tuitionFee.billingMonth`. Màn hình đối soát hiện kỳ để
-phân biệt các đợt cùng học viên, cùng lớp và cùng số tiền (thường gặp sau khi tách đợt).
-
 ---
 
 # 19.4 Báo cáo đối soát ngân hàng theo ngày
@@ -1267,6 +1261,14 @@ GET /api/bank-statement-imports?page=1&pageSize=20&bankAccountId=uuid
 
 API trả danh sách phiên import mới nhất, thông tin tài khoản, khoảng ngày sao kê
 và bộ đếm trạng thái. Các bộ đếm khớp được cập nhật khi xác nhận thủ công.
+
+---
+
+## 19.4.1 Đợt gợi ý khi import sao kê
+
+Mỗi khoản trong đợt đã khớp hoặc đợt gợi ý của kết quả import có
+`tuitionFee.billingYear` và `tuitionFee.billingMonth`. Màn hình đối soát hiện kỳ để
+phân biệt các đợt cùng học viên, cùng lớp và cùng số tiền (thường gặp sau khi tách đợt).
 
 ---
 

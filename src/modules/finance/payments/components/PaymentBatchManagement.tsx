@@ -69,6 +69,7 @@ import {
 import { ConfirmDialog } from "@/components/shared/dialogs/ConfirmDialog";
 import {
   mergeableGroups,
+  sortByPeriod,
   splitPreview,
   splittableBatches,
 } from "./payment-batch-bulk";
@@ -114,7 +115,7 @@ const viewHints: Record<View, string> = {
   UNISSUED:
     "Khoản học phí còn nợ chưa có thông báo chuyển khoản. Chọn khoản rồi bấm Phát hành.",
   PENDING:
-    "Đợt thu đã phát hành, đang chờ học sinh chuyển khoản. Gộp: gom nhiều đợt của một học sinh về một đợt. Tách: chia đợt theo từng khoản học phí.",
+    "Đợt thu đã phát hành, đang chờ học sinh chuyển khoản. Gộp: gom nhiều đợt của một học sinh về một đợt. Tách: chọn khoản sẽ thanh toán, hoặc chia đợt theo từng khoản học phí.",
   SUCCESS:
     "Đợt thu đã đối soát thành công với sao kê ngân hàng hoặc đã thu tiền mặt.",
 };
@@ -1820,7 +1821,7 @@ export function PaymentBatchManagement() {
                                   <Tooltip
                                     title={
                                       batch.allocations.length >= 2
-                                        ? "Tách batch này thành các batch theo từng khoản học phí"
+                                        ? "Tách các khoản sẽ thanh toán, hoặc tách từng khoản riêng"
                                         : "Batch chỉ có một khoản học phí, không thể tách"
                                     }
                                   >
@@ -2247,7 +2248,7 @@ export function PaymentBatchManagement() {
                   Chọn khoản sẽ thanh toán của {splitTarget.batchNo}:
                 </Typography>
                 <Stack>
-                  {splitTarget.allocations.map((allocation) => (
+                  {sortByPeriod(splitTarget.allocations).map((allocation) => (
                     <FormControlLabel
                       key={allocation.tuitionFee.id}
                       disabled={busy}
@@ -2302,7 +2303,7 @@ export function PaymentBatchManagement() {
                 <Typography variant="body2" fontWeight={700}>
                   Sau khi tách {splitTarget.batchNo}, hệ thống sẽ tạo:
                 </Typography>
-                {splitTarget.allocations.map((allocation) => (
+                {sortByPeriod(splitTarget.allocations).map((allocation) => (
                   <Typography key={allocation.tuitionFee.id} variant="body2">
                     {getFeePeriod(
                       allocation.tuitionFee.billingYear,

@@ -34,3 +34,13 @@ export function splitPreview<
     valid: selected.length > 0 && rest.length > 0,
   };
 }
+
+export function sortByPeriod<
+  A extends { tuitionFee: { billingYear: number; billingMonth: number } },
+>(allocations: A[]): A[] {
+  return [...allocations].sort(
+    (left, right) =>
+      left.tuitionFee.billingYear - right.tuitionFee.billingYear ||
+      left.tuitionFee.billingMonth - right.tuitionFee.billingMonth,
+  );
+}
