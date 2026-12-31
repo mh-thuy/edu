@@ -44,6 +44,7 @@ import CloseOutlinedIcon from "@mui/icons-material/CloseOutlined";
 import { useSnackbar } from "@/hooks/useSnackbar";
 import { LoadingState } from "@/components/shared/feedback/LoadingState";
 import { getReconciliationRowAction } from "./reconciliation-row-action";
+import { batchPeriods } from "../utils/batch-periods";
 
 type Account = {
   id: string;
@@ -59,7 +60,12 @@ type Batch = {
   allocations: Array<{
     tuitionFeeId: string;
     amount: number;
-    tuitionFee: { feeNo: string; class: { name: string } };
+    tuitionFee: {
+      feeNo: string;
+      billingYear: number;
+      billingMonth: number;
+      class: { name: string };
+    };
   }>;
 };
 type BatchGroup = {
@@ -1298,6 +1304,9 @@ export function BankReconciliationPanel() {
                           {selectedClassNames.join(", ") || "Chưa xác định"}
                         </Typography>
                         <Typography variant="body2" color="text.secondary">
+                          Kỳ: {batchPeriods(selectedItem.paymentBatch.allocations)}
+                        </Typography>
+                        <Typography variant="body2" color="text.secondary">
                           {selectedItem.paymentBatch.allocations.length} khoản ·{" "}
                           {money(selectedItem.paymentBatch.totalAmount)} VND
                         </Typography>
@@ -1419,6 +1428,9 @@ export function BankReconciliationPanel() {
                                 ),
                               ].join(", ") || "Chưa xác định"}
                             </Typography>
+                            <Typography variant="body2" fontWeight={700}>
+                              Kỳ: {batchPeriods(candidate.allocations)}
+                            </Typography>
                             <Typography variant="body2" color="text.secondary">
                               {candidate.allocations.length} khoản ·{" "}
                               {money(candidate.totalAmount)} VND
@@ -1434,7 +1446,7 @@ export function BankReconciliationPanel() {
                                   selectedItem,
                                   { batchId: candidate.id },
                                   "Xác nhận đợt thanh toán thủ công",
-                                  `Xác nhận giao dịch ${selectedItem.bankTransactionNo || "không có mã"} số tiền ${money(selectedItem.creditAmount)} VND lúc ${formatTransactionDate(selectedItem.transactionDate)} cho ${candidate.batchNo} — ${candidate.student.code} — ${candidate.student.fullName} và tạo biên lai?`,
+                                  `Xác nhận giao dịch ${selectedItem.bankTransactionNo || "không có mã"} số tiền ${money(selectedItem.creditAmount)} VND lúc ${formatTransactionDate(selectedItem.transactionDate)} cho ${candidate.batchNo} — ${candidate.student.code} — ${candidate.student.fullName}, kỳ ${batchPeriods(candidate.allocations)} và tạo biên lai?`,
                                   candidate.confirmationToken,
                                 )
                               }
@@ -1464,6 +1476,14 @@ export function BankReconciliationPanel() {
                               Học sinh:{" "}
                               {group.batches[0]?.student.fullName ||
                                 "Chưa xác định"}
+                            </Typography>
+                            <Typography variant="body2" fontWeight={700}>
+                              Kỳ:{" "}
+                              {batchPeriods(
+                                group.batches.flatMap(
+                                  (batch) => batch.allocations,
+                                ),
+                              )}
                             </Typography>
                             <Typography variant="body2" color="text.secondary">
                               {group.batches.length} batch ·{" "}

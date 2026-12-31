@@ -36,7 +36,8 @@
     "test:tuition-adjustment": "tsx scripts/tuition-adjustment.check.ts",
     "test:tuition-adjustment-service": "tsx scripts/tuition-adjustment-service.check.ts",
     "test:receipt-pdf": "tsx scripts/receipt-pdf.check.ts",
-    "test:payment-batch-split": "tsx scripts/payment-batch-split.check.ts"
+    "test:payment-batch-split": "tsx scripts/payment-batch-split.check.ts",
+    "test:bank-batch-periods": "tsx scripts/bank-batch-periods.check.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

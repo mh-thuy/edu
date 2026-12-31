@@ -91,7 +91,12 @@ export type PaymentBatchMatch = {
   allocations: Array<{
     tuitionFeeId: string;
     amount: Prisma.Decimal;
-    tuitionFee: { feeNo: string; class: { name: string } };
+    tuitionFee: {
+      feeNo: string;
+      billingYear: number;
+      billingMonth: number;
+      class: { name: string };
+    };
   }>;
 };
 
@@ -696,7 +701,7 @@ export function findExactBatchGroups(
   return groups;
 }
 
-function toPaymentBatchMatch(batch: PaymentBatchMatch): PaymentBatchMatch {
+export function toPaymentBatchMatch(batch: PaymentBatchMatch): PaymentBatchMatch {
   return {
     id: batch.id,
     batchNo: batch.batchNo,
@@ -707,6 +712,8 @@ function toPaymentBatchMatch(batch: PaymentBatchMatch): PaymentBatchMatch {
       amount: allocation.amount,
       tuitionFee: {
         feeNo: allocation.tuitionFee.feeNo,
+        billingYear: allocation.tuitionFee.billingYear,
+        billingMonth: allocation.tuitionFee.billingMonth,
         class: allocation.tuitionFee.class,
       },
     })),
