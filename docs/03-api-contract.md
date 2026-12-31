@@ -1051,6 +1051,26 @@ Ngày này được lưu cho payment, payment batch và dùng trong báo cáo. B
 `BANK_TRANSFER` lấy ngày thanh toán từ sao kê khi đối soát, không từ body tạo
 phiếu báo. `note` là tùy chọn và được lưu là nội dung thanh toán.
 
+## 19.1.9 Hủy biên lai và phát hành lại thông báo
+
+```http
+POST /api/receipts/{id}/cancel
+```
+
+```json
+{
+  "reason": "Ghi nhận nhầm học viên",
+  "reissueBankAccountId": "uuid"
+}
+```
+
+- `reason` bắt buộc, tối đa 500 ký tự.
+- `reissueBankAccountId` (tùy chọn): tạo đợt `BANK_TRANSFER` `PENDING` mới nhận tiền vào tài
+  khoản này, trong cùng transaction với thao tác hủy. Không gửi thì chỉ hủy.
+- Response là biên lai đã hủy, kèm `reissuedBatch`: `{ "id", "batchNo", "totalAmount" }` hoặc `null`.
+- Trả `409 CONFLICT` và không hủy gì khi biên lai đã hủy, đang có yêu cầu hoàn tiền, tài khoản
+  ngừng hoạt động, hoặc có khoản đang ở đợt chờ khác (thông báo lỗi có mã đợt đó).
+
 # 19.2 Refund APIs
 
 Tạo yêu cầu hoàn tiền toàn bộ:

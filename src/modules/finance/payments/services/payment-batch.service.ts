@@ -738,15 +738,14 @@ export async function createPaymentBatch(
       }
       return duplicate;
     }
-    if (
-      pendingBatches.some((candidate) =>
-        candidate.allocations.some((allocation) =>
-          selectedFeeIds.has(allocation.tuitionFeeId),
-        ),
-      )
-    )
+    const overlapping = pendingBatches.find((candidate) =>
+      candidate.allocations.some((allocation) =>
+        selectedFeeIds.has(allocation.tuitionFeeId),
+      ),
+    );
+    if (overlapping)
       throw new ConflictError(
-        "Một hoặc nhiều học phí đang thuộc đợt thanh toán chờ đối soát",
+        `Một hoặc nhiều học phí đang thuộc đợt chờ thu ${overlapping.batchNo}`,
       );
     const batch = await tx.paymentBatch.create({
       data: {

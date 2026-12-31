@@ -6,6 +6,7 @@ import { getAuditContext } from "@/lib/audit";
 
 const cancelSchema = z.object({
   reason: z.string().trim().min(1, "Lý do hủy là bắt buộc").max(500),
+  reissueBankAccountId: z.string().uuid().optional(),
 });
 const routeParamsSchema = z.object({ id: z.string().uuid() });
 
@@ -16,10 +17,16 @@ export async function POST(
   try {
     const user = await requireApiUser();
     if (user instanceof Response) return user;
-    const { reason } = cancelSchema.parse(await request.json());
+    const { reason, reissueBankAccountId } = cancelSchema.parse(await request.json());
     const { id } = routeParamsSchema.parse(await params);
 
-    const receipt = await cancelTuitionReceipt(id, user.id, reason, getAuditContext(request));
+    const receipt = await cancelTuitionReceipt(
+      id,
+      user.id,
+      reason,
+      getAuditContext(request),
+      reissueBankAccountId,
+    );
 
     return apiSuccess(receipt);
   } catch (error) {

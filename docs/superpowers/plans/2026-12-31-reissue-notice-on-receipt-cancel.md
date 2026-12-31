@@ -142,7 +142,7 @@ Expected: `OK: receipt-cancel-reissue (9 trường hợp)`, hai lệnh sau cũng
   - `type ReissueSource = { bankAccountId?: string | null; noticeSnapshot?: unknown } | null | undefined`
   - `hadNotice(source: ReissueSource): boolean`
   - `defaultReissueAccountId(source: ReissueSource, accounts: Array<{ id: string; bankCode: string; accountNo: string }>): string` (`""` khi phải tự chọn)
-  - `ReissueNoticeField({ source, disabled, onChange }: { source: ReissueSource; disabled: boolean; onChange: (value: ReissueValue) => void })`
+  - `ReissueNoticeField({ source, value, onChange, disabled }: { source: ReissueSource; value: ReissueValue; onChange: Dispatch<SetStateAction<ReissueValue>>; disabled: boolean })`
   - `type ReissueValue = { enabled: boolean; bankAccountId: string }`
 
 - [ ] **Step 1: Viết test hàm thuần**
@@ -175,7 +175,7 @@ Expected: `OK: reissue-notice`
 
 - [ ] **Step 4: Viết `ReissueNoticeField`**
 
-- Tải tài khoản khi mount; tick sẵn theo `hadNotice`, tài khoản theo `defaultReissueAccountId`; báo giá trị qua `onChange`.
+- Hộp thoại cha đặt `enabled` theo `hadNotice` khi mở; component tải tài khoản khi mount rồi chọn sẵn theo `defaultReissueAccountId`.
 - Nhãn ô tick: `Phát hành lại thông báo học phí`. Chú thích khi tick: `Tạo đợt chờ thu mới với số tiền còn nợ. Mã đợt và QR sẽ mới, cần gửi lại cho phụ huynh.` Khi bỏ tick: `Các khoản sẽ về tab Chưa phát, chưa có thông báo mới.`
 - Khi tick, hiện ô chọn `Tài khoản nhận` (`{bankName} — {accountNo}`). Tải tài khoản lỗi thì hiện lỗi kèm nút `Thử lại`; vẫn bỏ tick để hủy được.
 

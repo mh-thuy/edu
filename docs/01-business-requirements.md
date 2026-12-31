@@ -433,6 +433,7 @@ Receipt CANCELLED không được xuất lại PDF. Nếu receipt thuộc paymen
 thành công, thao tác hủy sẽ hoàn tác toàn bộ batch atomically: hủy các payment
 và receipt liên quan, mở lại học phí về `UNPAID`/`OVERDUE`, chuyển batch sang
 `CANCELLED` và ghi audit log.
+Khi hủy có thể phát hành lại thông báo với mã đợt và QR mới (`02-business-rules.md` §12.4).
 ```
 
 ---

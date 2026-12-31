@@ -10,6 +10,10 @@ import { ConflictError, NotFoundError } from "@/lib/errors";
 import { auditFields, type AuditContext } from "@/lib/audit";
 import { getStoredTuitionFeeStatus } from "@/modules/finance/tuition/utils/tuition-status";
 import { markPaymentBatchReceiptCancelled } from "@/modules/finance/payments/services/payment-document-snapshot";
+import {
+  createPaymentBatch,
+  lockStudentRows,
+} from "@/modules/finance/payments/services/payment-batch.service";
 
 async function findReceiptForCancellation(
   tx: Prisma.TransactionClient,
@@ -36,15 +40,56 @@ async function findReceiptForCancellation(
   });
 }
 
+// Issues a new pending notice for what is still owed on the reopened fees (business rule 12.4).
+async function reissueNotice(
+  tx: Prisma.TransactionClient,
+  tuitionFeeIds: string[],
+  bankAccountId: string,
+  source: { receiptId: string; batchNo: string | null },
+  reason: string,
+  actorId: string,
+  auditContext?: AuditContext,
+) {
+  const { id, batchNo, totalAmount } = await createPaymentBatch(
+    { tuitionFeeIds, paymentMethod: "BANK_TRANSFER", bankAccountId },
+    actorId,
+    tx,
+    auditContext,
+  );
+  await tx.tuitionAuditLog.create({
+    data: {
+      entityType: "PAYMENT_BATCH",
+      entityId: id,
+      action: "REISSUED",
+      reason,
+      dataBefore: source,
+      dataAfter: { batchNo },
+      performedBy: actorId,
+      ...auditFields(auditContext),
+    },
+  });
+  return { id, batchNo, totalAmount };
+}
+
 export async function cancelTuitionReceipt(
   receiptId: string,
   actorId: string,
   reason: string,
   auditContext?: AuditContext,
+  reissueBankAccountId?: string,
 ) {
   return prisma.$transaction(async (tx) => {
     let receipt = await findReceiptForCancellation(tx, receiptId);
     if (!receipt) throw new NotFoundError("Không tìm thấy biên lai");
+
+    if (reissueBankAccountId) {
+      // createPaymentBatch locks bank account → student → fees. Take the first two before this
+      // function touches any fee, otherwise a concurrent class notice issue deadlocks.
+      await tx.$executeRaw(
+        Prisma.sql`SELECT id FROM bank_accounts WHERE id = ${reissueBankAccountId}::uuid FOR UPDATE`,
+      );
+      await lockStudentRows(tx, [receipt.payment.studentId]);
+    }
 
     if (receipt.payment.paymentBatchId) {
       // Refund creation locks payment before batch. Lock every payment in a
@@ -227,7 +272,21 @@ export async function cancelTuitionReceipt(
           ...auditFields(auditContext),
         },
       });
-      return tx.tuitionReceipt.findUnique({ where: { id: receiptId } });
+      const reissuedBatch = reissueBankAccountId
+        ? await reissueNotice(
+            tx,
+            payments.map((payment) => payment.tuitionFeeId),
+            reissueBankAccountId,
+            { receiptId, batchNo: batch.batchNo },
+            reason,
+            actorId,
+            auditContext,
+          )
+        : null;
+      return {
+        ...(await tx.tuitionReceipt.findUniqueOrThrow({ where: { id: receiptId } })),
+        reissuedBatch,
+      };
     }
 
     const cancelledPayment = await tx.tuitionPayment.update({
@@ -298,6 +357,17 @@ export async function cancelTuitionReceipt(
         },
       ].map((row) => ({ ...row, ...auditFields(auditContext) })),
     });
-    return cancelledReceipt;
-  });
+    const reissuedBatch = reissueBankAccountId
+      ? await reissueNotice(
+          tx,
+          [receipt.payment.tuitionFeeId],
+          reissueBankAccountId,
+          { receiptId, batchNo: null },
+          reason,
+          actorId,
+          auditContext,
+        )
+      : null;
+    return { ...cancelledReceipt, reissuedBatch };
+  }, { timeout: 30_000 });
 }

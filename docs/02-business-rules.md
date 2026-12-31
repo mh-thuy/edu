@@ -813,6 +813,15 @@ batch trong một transaction: các payment chuyển `CANCELLED`, các receipt l
 quan bị hủy, học phí được mở lại thành `UNPAID` hoặc `OVERDUE`, batch chuyển
 `CANCELLED` và ghi audit log. Không cho xuất lại receipt tổng đã hoàn tác.
 
+Khi hủy, nhân viên có thể phát hành lại thông báo học phí trong cùng transaction:
+
+- Đợt mới là `BANK_TRANSFER` `PENDING`, có mã đợt và QR mới, gồm mọi khoản của đợt
+  bị hủy; số tiền là số còn nợ sau khi hủy. Đợt cũ vẫn `CANCELLED`, không mở lại.
+- Màn hình chọn sẵn phát hành lại khi đợt bị hủy từng có thông báo; không chọn thì các
+  khoản trở về danh sách chưa phát.
+- Nếu tài khoản nhận tiền ngừng hoạt động hoặc có khoản đang ở đợt chờ khác thì từ chối
+  toàn bộ thao tác, biên lai vẫn còn hiệu lực.
+
 ---
 
 ## 12.5 Refund Rules
