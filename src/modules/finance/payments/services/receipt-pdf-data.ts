@@ -9,10 +9,6 @@ const periodKey = (fee: { billingYear: number; billingMonth: number }) =>
 
 const unique = (values: string[]) => [...new Set(values)];
 
-/** Tên lớp có dạng "ANH VĂN 7A5": phần từ chữ số đầu tiên là lớp, không có thì dùng cả tên. */
-export const shortClassName = (className: string) =>
-  className.match(/\d.*$/)?.[0].trim() || className;
-
 /** Số thứ tự của kỳ trong các kỳ đã phát sinh học phí; null nếu kỳ không còn trong danh sách. */
 export function periodOrdinal(
   periods: Array<{ billingYear: number; billingMonth: number }>,
@@ -90,10 +86,5 @@ export async function buildReceiptFeeContent(
     };
   });
 
-  return {
-    classNames: unique(sorted.map((fee) => shortClassName(fee.className || "Chưa có lớp"))),
-    subjects: unique(sorted.flatMap(subjectNames)),
-    fees,
-    isPartial,
-  };
+  return { fees, isPartial };
 }

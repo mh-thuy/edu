@@ -25,9 +25,6 @@ const WHITE = rgb(1, 1, 1);
 
 const ICON_PERSON =
   "M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4m0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4";
-const ICON_SCHOOL = "M5 13.18v4L12 21l7-3.82v-4L12 17zM12 3 1 9l11 6 9-4.91V17h2V9z";
-const ICON_BOOK =
-  "M21 5c-1.11-.35-2.33-.5-3.5-.5-1.95 0-4.05.4-5.5 1.5-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5 1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5V6c-.6-.45-1.25-.75-2-1m0 13.5c-1.1-.35-2.3-.5-3.5-.5-1.7 0-4.15.65-5.5 1.5V8c1.35-.85 3.8-1.5 5.5-1.5 1.2 0 2.4.15 3.5.5z";
 const ICON_CALENDAR =
   "M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2m0 16H5V10h14zm0-12H5V6h14zM9 14H7v-2h2zm4 0h-2v-2h2zm4 0h-2v-2h2zm-8 4H7v-2h2zm4 0h-2v-2h2zm4 0h-2v-2h2z";
 const ICON_CHECK = "M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z";
@@ -53,8 +50,6 @@ export type ReceiptPdfData = {
   receiptNo: string;
   collectedAt: Date;
   studentName: string;
-  classNames: string[];
-  subjects: string[];
   fees: ReceiptPdfFee[];
   amount: number;
   isPartial: boolean;
@@ -64,10 +59,6 @@ const money = (value: number) => `${new Intl.NumberFormat("vi-VN").format(value)
 
 const roundedRect = (x: number, y: number, w: number, h: number, r: number) =>
   `M${x + r} ${y}H${x + w - r}Q${x + w} ${y} ${x + w} ${y + r}V${y + h - r}Q${x + w} ${y + h} ${x + w - r} ${y + h}H${x + r}Q${x} ${y + h} ${x} ${y + h - r}V${y + r}Q${x} ${y} ${x + r} ${y}Z`;
-
-/** Nối tên bằng khoảng trắng không ngắt bên trong để chỉ xuống dòng giữa các tên. */
-const joinNames = (names: string[]) =>
-  names.map((name) => name.replace(/\s+/g, "\u00a0")).join(", ");
 
 /** Khung góc lõm. */
 const notchedFrame = (inset: number, r: number) => {
@@ -232,33 +223,24 @@ export async function renderReceiptPdf(data: ReceiptPdfData) {
     path(roundedRect(71.5, 155.5, WIDTH - 143, 47, 23), { stroke: GOLD_LIGHT, width: 0.6 });
     text("BIÊN LAI THU HỌC PHÍ", cx, 189, { font: serif, size: 29, align: "center", color: GOLD_TEXT });
 
-    const infoWidth = 200;
-    const labelX = 64;
-    const valueX = 144;
-    path(ICON_PERSON, { x: 34, y: 225, scale: 0.92, fill: NAVY });
-    text("Học viên:", labelX, 242, { font: bold, size: 15.5 });
-    text(data.studentName, valueX, 242, { font: serif, size: 21, color: RED, maxWidth: WIDTH - 40 - valueX });
+    const nameX = 64;
+    const nameWidth = 282;
+    const oneLine = serif.widthOfTextAtSize(data.studentName, 21) <= nameWidth;
+    const nameSize = oneLine ? 21 : 17;
+    const nameLines = wrapText(data.studentName, serif, nameSize, nameWidth);
+    path(ICON_PERSON, { x: 34, y: 221, scale: 0.92, fill: NAVY });
+    text("Học viên:", nameX, 238, { font: bold, size: 15.5 });
+    nameLines.forEach((item, index) =>
+      text(item, nameX, (oneLine ? 266 : 261) + index * 20, {
+        font: serif, size: nameSize, color: RED, maxWidth: nameWidth,
+      }),
+    );
 
-    let y = 271;
-    const infoRow = (icon: string, label: string, value: string) => {
-      path(icon, { x: 34, y: y - 16, scale: 0.92, fill: NAVY });
-      text(label, labelX, y, { font: bold, size: 15.5 });
-      const singleLine = regular.widthOfTextAtSize(value, 16) <= infoWidth;
-      const size = singleLine ? 16 : 13;
-      const lines = wrapText(value, regular, size, infoWidth);
-      lines.forEach((item, index) =>
-        text(item, valueX, y + index * 16, { size, maxWidth: infoWidth }),
-      );
-      y += 29 + (lines.length - 1) * 16;
-    };
-    infoRow(ICON_SCHOOL, "Lớp:", joinNames(data.classNames));
-    infoRow(ICON_BOOK, "Môn học:", joinNames(data.subjects));
-
-    path(roundedRect(356, 254, WIDTH - 36 - 356, 56, 8), { stroke: GOLD, width: 0.9 });
-    text(`Số biên lai: ${data.receiptNo}`, 367, 277, { size: 14, maxWidth: 182 });
-    path(ICON_CALENDAR, { x: 366, y: 285, scale: 0.72, fill: NAVY });
-    text(`Ngày thu: ${formatDate(data.collectedAt)}`, 389, 299, { size: 14 });
-    return Math.max(y, 329);
+    path(roundedRect(356, 222, WIDTH - 36 - 356, 56, 8), { stroke: GOLD, width: 0.9 });
+    text(`Số biên lai: ${data.receiptNo}`, 367, 245, { size: 14, maxWidth: 182 });
+    path(ICON_CALENDAR, { x: 366, y: 253, scale: 0.72, fill: NAVY });
+    text(`Ngày thu: ${formatDate(data.collectedAt)}`, 389, 267, { size: 14 });
+    return 300;
   };
 
   const drawContinuationHeader = () => {
