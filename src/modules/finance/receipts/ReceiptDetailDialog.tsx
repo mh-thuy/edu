@@ -201,6 +201,7 @@ export function ReceiptDetailDialog({ id, onClose, onCancelled }: { id: string; 
       setCancelDialogOpen(false);
       setCancelReason("");
       if (reissuedBatch) {
+        onClose();
         router.push(`/admin/tuition-fees/payment-history/${reissuedBatch.id}`);
         return;
       }

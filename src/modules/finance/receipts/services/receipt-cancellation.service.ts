@@ -13,6 +13,7 @@ import { markPaymentBatchReceiptCancelled } from "@/modules/finance/payments/ser
 import {
   createPaymentBatch,
   lockStudentRows,
+  lockTuitionFeeRows,
 } from "@/modules/finance/payments/services/payment-batch.service";
 
 async function findReceiptForCancellation(
@@ -96,7 +97,7 @@ export async function cancelTuitionReceipt(
       // stable order before the batch to avoid races and lock-order deadlocks.
       const batchPayments = await tx.tuitionPayment.findMany({
         where: { paymentBatchId: receipt.payment.paymentBatchId },
-        select: { id: true },
+        select: { id: true, tuitionFeeId: true },
         orderBy: { id: "asc" },
       });
       for (const payment of batchPayments) {
@@ -107,12 +108,18 @@ export async function cancelTuitionReceipt(
       await tx.$executeRaw(
         Prisma.sql`SELECT id FROM payment_batches WHERE id = ${receipt.payment.paymentBatchId}::uuid FOR UPDATE`,
       );
+      // Another batch may be collecting the same fee: wait for it before summing what is still paid.
+      await lockTuitionFeeRows(
+        tx,
+        batchPayments.map((payment) => payment.tuitionFeeId),
+      );
     } else {
       // Refund creation locks payment before checking active refunds. Use the
       // same lock order here and re-read all state after waiting for the lock.
       await tx.$executeRaw(
         Prisma.sql`SELECT id FROM tuition_payments WHERE id = ${receipt.payment.id}::uuid FOR UPDATE`,
       );
+      await lockTuitionFeeRows(tx, [receipt.payment.tuitionFeeId]);
     }
     receipt = await findReceiptForCancellation(tx, receiptId);
     if (!receipt) throw new NotFoundError("Không tìm thấy biên lai");

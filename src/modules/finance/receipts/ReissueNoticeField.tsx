@@ -34,6 +34,7 @@ export function ReissueNoticeField({
   disabled: boolean;
 }) {
   const [accounts, setAccounts] = useState<NoticeBankAccount[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
@@ -41,6 +42,7 @@ export function ReissueNoticeField({
     try {
       const items = await fetchNoticeBankAccounts();
       setAccounts(items);
+      setLoaded(true);
       onChange((current) => ({
         ...current,
         bankAccountId: defaultReissueAccountId(source, items),
@@ -100,6 +102,11 @@ export function ReissueNoticeField({
             onChange((current) => ({ ...current, bankAccountId }));
           }}
           disabled={disabled || !accounts.length}
+          helperText={
+            loaded && !accounts.length
+              ? "Chưa có tài khoản đang hoạt động. Bỏ chọn để chỉ hủy biên lai."
+              : undefined
+          }
         >
           {accounts.map((account) => (
             <MenuItem key={account.id} value={account.id}>

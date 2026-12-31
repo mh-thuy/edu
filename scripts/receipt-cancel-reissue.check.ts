@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { ConflictError } from "../src/lib/errors";
 import {
+  completePaymentBatch,
   convertPaymentBatchToCash,
   createPaymentBatch,
   lockStudentRows,
@@ -253,6 +254,53 @@ async function main() {
         ),
         ["ok", "ok"],
       );
+    }],
+    ["không deadlock khi phát hành theo lớp dùng tài khoản khác", async () => {
+      const s = await scenario();
+      const otherBank = (await base()).bank.id;
+      // Bên kia đã giữ khóa học viên và sắp khóa khoản; hủy phải chờ học viên trước khi đụng tới khoản.
+      const holder = prisma.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SELECT id FROM bank_accounts WHERE id = ${s.bank.id}::uuid FOR UPDATE`;
+          await lockStudentRows(tx, [s.student.id]);
+          await new Promise((resolve) => setTimeout(resolve, 800));
+          await tx.$executeRaw`SELECT id FROM tuition_fees WHERE student_id = ${s.student.id}::uuid ORDER BY id FOR UPDATE`;
+        },
+        { timeout: 20000 },
+      );
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      const settled = await Promise.allSettled([holder, s.cancel(otherBank)]);
+      assert.deepEqual(
+        settled.map((result) =>
+          result.status === "rejected" ? String(result.reason).slice(0, 200) : "ok",
+        ),
+        ["ok", "ok"],
+      );
+    }],
+    ["hủy đúng lúc khoản được thu tiếp: trạng thái khớp tiền đã thu", async () => {
+      const b = await base();
+      const paid = await b.payCash(b.fees[0].id, 140000);
+      const waiting = await createPaymentBatch(
+        { tuitionFeeIds: [b.fees[0].id], paymentMethod: "BANK_TRANSFER", bankAccountId: b.bank.id },
+        actorId,
+      );
+      // Thu 250.000 còn lại nhưng chưa commit khi thao tác hủy bắt đầu.
+      const collecting = prisma.$transaction(
+        async (tx) => {
+          await tx.paymentBatch.update({
+            where: { id: waiting.id },
+            data: { paymentMethod: "CASH", bankAccountId: null },
+          });
+          await completePaymentBatch(tx, waiting.id, actorId, {
+            paymentDate: new Date("2099-06-15"),
+          });
+          await new Promise((resolve) => setTimeout(resolve, 800));
+        },
+        { timeout: 20000 },
+      );
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await Promise.all([collecting, cancel(paid.receiptId)]);
+      assert.deepEqual(await feeStatuses([b.fees[0]]), ["PARTIAL"]);
     }],
   ];
 

@@ -40,7 +40,7 @@ function parsePaymentDate(value?: string): Date | undefined {
   return parsed;
 }
 
-async function lockTuitionFeeRows(
+export async function lockTuitionFeeRows(
   tx: Prisma.TransactionClient,
   feeIds: string[],
 ) {
