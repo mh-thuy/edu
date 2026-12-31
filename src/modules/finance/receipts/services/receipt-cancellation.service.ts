@@ -46,7 +46,7 @@ async function reissueNotice(
   tx: Prisma.TransactionClient,
   tuitionFeeIds: string[],
   bankAccountId: string,
-  source: { receiptId: string; batchNo: string | null },
+  source: { receiptId: string; batchNo: string },
   reason: string,
   actorId: string,
   auditContext?: AuditContext,
@@ -83,6 +83,11 @@ export async function cancelTuitionReceipt(
     let receipt = await findReceiptForCancellation(tx, receiptId);
     if (!receipt) throw new NotFoundError("Không tìm thấy biên lai");
 
+    // Every payment is created inside a batch; refuse anything else instead of half-reversing it.
+    const batchId = receipt.payment.paymentBatchId;
+    if (!batchId)
+      throw new ConflictError("Biên lai không thuộc đợt thu nào nên không thể hủy tại đây");
+
     if (reissueBankAccountId) {
       // createPaymentBatch locks bank account → student → fees. Take the first two before this
       // function touches any fee, otherwise a concurrent class notice issue deadlocks.
@@ -92,35 +97,26 @@ export async function cancelTuitionReceipt(
       await lockStudentRows(tx, [receipt.payment.studentId]);
     }
 
-    if (receipt.payment.paymentBatchId) {
-      // Refund creation locks payment before batch. Lock every payment in a
-      // stable order before the batch to avoid races and lock-order deadlocks.
-      const batchPayments = await tx.tuitionPayment.findMany({
-        where: { paymentBatchId: receipt.payment.paymentBatchId },
-        select: { id: true, tuitionFeeId: true },
-        orderBy: { id: "asc" },
-      });
-      for (const payment of batchPayments) {
-        await tx.$executeRaw(
-          Prisma.sql`SELECT id FROM tuition_payments WHERE id = ${payment.id}::uuid FOR UPDATE`,
-        );
-      }
+    // Refund creation locks payment before batch. Lock every payment in a
+    // stable order before the batch to avoid races and lock-order deadlocks.
+    const batchPayments = await tx.tuitionPayment.findMany({
+      where: { paymentBatchId: batchId },
+      select: { id: true, tuitionFeeId: true },
+      orderBy: { id: "asc" },
+    });
+    for (const payment of batchPayments) {
       await tx.$executeRaw(
-        Prisma.sql`SELECT id FROM payment_batches WHERE id = ${receipt.payment.paymentBatchId}::uuid FOR UPDATE`,
+        Prisma.sql`SELECT id FROM tuition_payments WHERE id = ${payment.id}::uuid FOR UPDATE`,
       );
-      // Another batch may be collecting the same fee: wait for it before summing what is still paid.
-      await lockTuitionFeeRows(
-        tx,
-        batchPayments.map((payment) => payment.tuitionFeeId),
-      );
-    } else {
-      // Refund creation locks payment before checking active refunds. Use the
-      // same lock order here and re-read all state after waiting for the lock.
-      await tx.$executeRaw(
-        Prisma.sql`SELECT id FROM tuition_payments WHERE id = ${receipt.payment.id}::uuid FOR UPDATE`,
-      );
-      await lockTuitionFeeRows(tx, [receipt.payment.tuitionFeeId]);
     }
+    await tx.$executeRaw(
+      Prisma.sql`SELECT id FROM payment_batches WHERE id = ${batchId}::uuid FOR UPDATE`,
+    );
+    // Another batch may be collecting the same fee: wait for it before summing what is still paid.
+    await lockTuitionFeeRows(
+      tx,
+      batchPayments.map((payment) => payment.tuitionFeeId),
+    );
     receipt = await findReceiptForCancellation(tx, receiptId);
     if (!receipt) throw new NotFoundError("Không tìm thấy biên lai");
 
@@ -133,248 +129,164 @@ export async function cancelTuitionReceipt(
         "Không thể hủy biên lai khi thanh toán đang có yêu cầu hoàn tiền",
       );
 
-    const batchId = receipt.payment.paymentBatchId;
-    if (batchId) {
-      const batch = await tx.paymentBatch.findUnique({ where: { id: batchId } });
-      if (!batch) throw new NotFoundError("Không tìm thấy đợt thanh toán");
-      if (batch.status !== PaymentBatchStatus.SUCCESS)
-        throw new ConflictError("Đợt thanh toán không còn ở trạng thái thành công");
+    const batch = await tx.paymentBatch.findUnique({ where: { id: batchId } });
+    if (!batch) throw new NotFoundError("Không tìm thấy đợt thanh toán");
+    if (batch.status !== PaymentBatchStatus.SUCCESS)
+      throw new ConflictError("Đợt thanh toán không còn ở trạng thái thành công");
 
-      const payments = await tx.tuitionPayment.findMany({
-        where: { paymentBatchId: batch.id },
-        include: {
-          receipt: true,
-          tuitionFee: true,
-          refunds: {
-            where: {
-              status: {
-                notIn: [TuitionRefundStatus.REJECTED, TuitionRefundStatus.CANCELLED],
-              },
-            },
-            select: { id: true },
-          },
-        },
-      });
-      if (
-        payments.length === 0 ||
-        payments.some((payment) => payment.paymentStatus !== TuitionPaymentStatus.SUCCESS)
-      )
-        throw new ConflictError("Đợt thanh toán không còn nhất quán để hoàn tác");
-      if (payments.some((payment) => payment.refunds.length > 0)) {
-        throw new ConflictError(
-          "Không thể hủy biên lai khi batch đang có yêu cầu hoàn tiền",
-        );
-      }
-
-      for (const payment of payments) {
-        const cancelledPayment = await tx.tuitionPayment.update({
-          where: { id: payment.id },
-          data: {
-            paymentStatus: TuitionPaymentStatus.CANCELLED,
-            cancellationReason: reason,
-            updatedBy: actorId,
-            version: { increment: 1 },
-          },
-        });
-        const remainingPayments = await tx.tuitionPayment.findMany({
+    const payments = await tx.tuitionPayment.findMany({
+      where: { paymentBatchId: batch.id },
+      include: {
+        receipt: true,
+        tuitionFee: true,
+        refunds: {
           where: {
-            tuitionFeeId: payment.tuitionFeeId,
-            paymentStatus: TuitionPaymentStatus.SUCCESS,
-          },
-          select: { amount: true },
-        });
-        const paidAfterCancellation = remainingPayments.reduce(
-          (total, item) => total.add(item.amount),
-          new Prisma.Decimal(0),
-        );
-        const reopenedFee = await tx.tuitionFee.update({
-          where: { id: payment.tuitionFeeId },
-          data: {
-            status: getStoredTuitionFeeStatus(payment.tuitionFee.finalAmount, paidAfterCancellation),
-            version: { increment: 1 },
-            updatedBy: actorId,
-          },
-        });
-        const auditRows: Prisma.TuitionAuditLogCreateManyInput[] = [
-          {
-            entityType: "TUITION_PAYMENT",
-            entityId: payment.id,
-            action: "CANCEL",
-            reason,
-            dataBefore: payment as unknown as Prisma.InputJsonValue,
-            dataAfter: cancelledPayment as unknown as Prisma.InputJsonValue,
-            performedBy: actorId,
-          },
-          {
-            entityType: "TUITION_FEE",
-            entityId: payment.tuitionFeeId,
-            action: "PAYMENT_REVERSED",
-            reason,
-            dataBefore: payment.tuitionFee as unknown as Prisma.InputJsonValue,
-            dataAfter: reopenedFee as unknown as Prisma.InputJsonValue,
-            performedBy: actorId,
-          },
-        ];
-        if (payment.receipt) {
-          const cancelledReceipt = await tx.tuitionReceipt.update({
-            where: { id: payment.receipt.id },
-            data: {
-              status: ReceiptStatus.CANCELLED,
-              cancellationReason: reason,
-              cancelledBy: actorId,
-              cancelledAt: new Date(),
+            status: {
+              notIn: [TuitionRefundStatus.REJECTED, TuitionRefundStatus.CANCELLED],
             },
-          });
-          auditRows.push({
-            entityType: "TUITION_RECEIPT",
-            entityId: payment.receipt.id,
-            action: "CANCEL",
-            reason,
-            dataBefore: payment.receipt as unknown as Prisma.InputJsonValue,
-            dataAfter: cancelledReceipt as unknown as Prisma.InputJsonValue,
-            performedBy: actorId,
-          });
-        }
-        await tx.tuitionAuditLog.createMany({
-          data: auditRows.map((row) => ({ ...row, ...auditFields(auditContext) })),
-        });
-      }
-
-      const cancelledBatch = await tx.paymentBatch.update({
-        where: { id: batch.id },
-        data: { status: PaymentBatchStatus.CANCELLED, updatedBy: actorId },
-      });
-      const batchReceipt = await tx.paymentBatchReceipt.findUnique({
-        where: { paymentBatchId: batch.id },
-        select: { id: true, snapshot: true },
-      });
-      if (batchReceipt) {
-        await markPaymentBatchReceiptCancelled(tx, batchReceipt.id, reason, actorId);
-        await tx.tuitionAuditLog.create({
-          data: {
-            entityType: "PAYMENT_BATCH_RECEIPT",
-            entityId: batchReceipt.id,
-            action: "CANCEL",
-            reason,
-            dataBefore: batchReceipt as unknown as Prisma.InputJsonValue,
-            dataAfter: {
-              status: "CANCELLED",
-              cancellationReason: reason,
-              cancelledBy: actorId,
-            },
-            performedBy: actorId,
-            ...auditFields(auditContext),
           },
-        });
-      }
-      await tx.tuitionAuditLog.create({
-        data: {
-          entityType: "PAYMENT_BATCH",
-          entityId: batch.id,
-          action: "CANCEL",
-          reason,
-          dataBefore: batch as unknown as Prisma.InputJsonValue,
-          dataAfter: cancelledBatch as unknown as Prisma.InputJsonValue,
-          performedBy: actorId,
-          ...auditFields(auditContext),
+          select: { id: true },
         },
-      });
-      const reissuedBatch = reissueBankAccountId
-        ? await reissueNotice(
-            tx,
-            payments.map((payment) => payment.tuitionFeeId),
-            reissueBankAccountId,
-            { receiptId, batchNo: batch.batchNo },
-            reason,
-            actorId,
-            auditContext,
-          )
-        : null;
-      return {
-        ...(await tx.tuitionReceipt.findUniqueOrThrow({ where: { id: receiptId } })),
-        reissuedBatch,
-      };
+      },
+    });
+    if (
+      payments.length === 0 ||
+      payments.some((payment) => payment.paymentStatus !== TuitionPaymentStatus.SUCCESS)
+    )
+      throw new ConflictError("Đợt thanh toán không còn nhất quán để hoàn tác");
+    if (payments.some((payment) => payment.refunds.length > 0)) {
+      throw new ConflictError(
+        "Không thể hủy biên lai khi batch đang có yêu cầu hoàn tiền",
+      );
     }
 
-    const cancelledPayment = await tx.tuitionPayment.update({
-      where: { id: receipt.payment.id },
-      data: {
-        paymentStatus: TuitionPaymentStatus.CANCELLED,
-        cancellationReason: reason,
-        updatedBy: actorId,
-        version: { increment: 1 },
-      },
-    });
-    const remainingPayments = await tx.tuitionPayment.findMany({
-      where: {
-        tuitionFeeId: receipt.payment.tuitionFeeId,
-        paymentStatus: TuitionPaymentStatus.SUCCESS,
-      },
-      select: { amount: true },
-    });
-    const paidAfterCancellation = remainingPayments.reduce(
-      (total, item) => total.add(item.amount),
-      new Prisma.Decimal(0),
-    );
-    const reopenedFee = await tx.tuitionFee.update({
-      where: { id: receipt.payment.tuitionFeeId },
-      data: {
-        status: getStoredTuitionFeeStatus(receipt.payment.tuitionFee.finalAmount, paidAfterCancellation),
-        version: { increment: 1 },
-        updatedBy: actorId,
-      },
-    });
-    const cancelledReceipt = await tx.tuitionReceipt.update({
-      where: { id: receiptId },
-      data: {
-        status: ReceiptStatus.CANCELLED,
-        cancellationReason: reason,
-        cancelledBy: actorId,
-        cancelledAt: new Date(),
-      },
-    });
-    await tx.tuitionAuditLog.createMany({
-      data: [
+    for (const payment of payments) {
+      const cancelledPayment = await tx.tuitionPayment.update({
+        where: { id: payment.id },
+        data: {
+          paymentStatus: TuitionPaymentStatus.CANCELLED,
+          cancellationReason: reason,
+          updatedBy: actorId,
+          version: { increment: 1 },
+        },
+      });
+      const remainingPayments = await tx.tuitionPayment.findMany({
+        where: {
+          tuitionFeeId: payment.tuitionFeeId,
+          paymentStatus: TuitionPaymentStatus.SUCCESS,
+        },
+        select: { amount: true },
+      });
+      const paidAfterCancellation = remainingPayments.reduce(
+        (total, item) => total.add(item.amount),
+        new Prisma.Decimal(0),
+      );
+      const reopenedFee = await tx.tuitionFee.update({
+        where: { id: payment.tuitionFeeId },
+        data: {
+          status: getStoredTuitionFeeStatus(payment.tuitionFee.finalAmount, paidAfterCancellation),
+          version: { increment: 1 },
+          updatedBy: actorId,
+        },
+      });
+      const auditRows: Prisma.TuitionAuditLogCreateManyInput[] = [
         {
           entityType: "TUITION_PAYMENT",
-          entityId: receipt.payment.id,
+          entityId: payment.id,
           action: "CANCEL",
           reason,
-          dataBefore: receipt.payment as unknown as Prisma.InputJsonValue,
+          dataBefore: payment as unknown as Prisma.InputJsonValue,
           dataAfter: cancelledPayment as unknown as Prisma.InputJsonValue,
           performedBy: actorId,
         },
         {
           entityType: "TUITION_FEE",
-          entityId: receipt.payment.tuitionFeeId,
+          entityId: payment.tuitionFeeId,
           action: "PAYMENT_REVERSED",
           reason,
-          dataBefore: receipt.payment.tuitionFee as unknown as Prisma.InputJsonValue,
+          dataBefore: payment.tuitionFee as unknown as Prisma.InputJsonValue,
           dataAfter: reopenedFee as unknown as Prisma.InputJsonValue,
           performedBy: actorId,
         },
-        {
+      ];
+      if (payment.receipt) {
+        const cancelledReceipt = await tx.tuitionReceipt.update({
+          where: { id: payment.receipt.id },
+          data: {
+            status: ReceiptStatus.CANCELLED,
+            cancellationReason: reason,
+            cancelledBy: actorId,
+            cancelledAt: new Date(),
+          },
+        });
+        auditRows.push({
           entityType: "TUITION_RECEIPT",
-          entityId: receiptId,
+          entityId: payment.receipt.id,
           action: "CANCEL",
           reason,
-          dataBefore: receipt as unknown as Prisma.InputJsonValue,
+          dataBefore: payment.receipt as unknown as Prisma.InputJsonValue,
           dataAfter: cancelledReceipt as unknown as Prisma.InputJsonValue,
           performedBy: actorId,
+        });
+      }
+      await tx.tuitionAuditLog.createMany({
+        data: auditRows.map((row) => ({ ...row, ...auditFields(auditContext) })),
+      });
+    }
+
+    const cancelledBatch = await tx.paymentBatch.update({
+      where: { id: batch.id },
+      data: { status: PaymentBatchStatus.CANCELLED, updatedBy: actorId },
+    });
+    const batchReceipt = await tx.paymentBatchReceipt.findUnique({
+      where: { paymentBatchId: batch.id },
+      select: { id: true, snapshot: true },
+    });
+    if (batchReceipt) {
+      await markPaymentBatchReceiptCancelled(tx, batchReceipt.id, reason, actorId);
+      await tx.tuitionAuditLog.create({
+        data: {
+          entityType: "PAYMENT_BATCH_RECEIPT",
+          entityId: batchReceipt.id,
+          action: "CANCEL",
+          reason,
+          dataBefore: batchReceipt as unknown as Prisma.InputJsonValue,
+          dataAfter: {
+            status: "CANCELLED",
+            cancellationReason: reason,
+            cancelledBy: actorId,
+          },
+          performedBy: actorId,
+          ...auditFields(auditContext),
         },
-      ].map((row) => ({ ...row, ...auditFields(auditContext) })),
+      });
+    }
+    await tx.tuitionAuditLog.create({
+      data: {
+        entityType: "PAYMENT_BATCH",
+        entityId: batch.id,
+        action: "CANCEL",
+        reason,
+        dataBefore: batch as unknown as Prisma.InputJsonValue,
+        dataAfter: cancelledBatch as unknown as Prisma.InputJsonValue,
+        performedBy: actorId,
+        ...auditFields(auditContext),
+      },
     });
     const reissuedBatch = reissueBankAccountId
       ? await reissueNotice(
           tx,
-          [receipt.payment.tuitionFeeId],
+          payments.map((payment) => payment.tuitionFeeId),
           reissueBankAccountId,
-          { receiptId, batchNo: null },
+          { receiptId, batchNo: batch.batchNo },
           reason,
           actorId,
           auditContext,
         )
       : null;
-    return { ...cancelledReceipt, reissuedBatch };
+    return {
+      ...(await tx.tuitionReceipt.findUniqueOrThrow({ where: { id: receiptId } })),
+      reissuedBatch,
+    };
   }, { timeout: 30_000 });
 }

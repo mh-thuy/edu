@@ -219,6 +219,15 @@ async function main() {
       await assert.rejects(cancel(paid.receiptId, b.bank.id), conflict(new RegExp(waiting.batchNo)));
       assert.equal(await receiptStatus(paid.receiptId), "ACTIVE");
     }],
+    ["biên lai không thuộc đợt: báo lỗi, không hủy gì", async () => {
+      const b = await base();
+      const paid = await b.payCash(b.fees[0].id, 390000);
+      const { paymentId } = await prisma.tuitionReceipt.findUniqueOrThrow({ where: { id: paid.receiptId } });
+      await prisma.tuitionPayment.update({ where: { id: paymentId }, data: { paymentBatchId: null } });
+      await assert.rejects(cancel(paid.receiptId), conflict(/không thuộc đợt thu/));
+      assert.equal(await receiptStatus(paid.receiptId), "ACTIVE");
+      assert.deepEqual(await feeStatuses([b.fees[0]]), ["PAID"]);
+    }],
     ["tài khoản ngừng hoạt động: không hủy gì", async () => {
       const s = await scenario();
       await prisma.bankAccount.update({ where: { id: s.bank.id }, data: { isActive: false } });

@@ -1068,7 +1068,7 @@ POST /api/receipts/{id}/cancel
 - `reissueBankAccountId` (tùy chọn): tạo đợt `BANK_TRANSFER` `PENDING` mới nhận tiền vào tài
   khoản này, trong cùng transaction với thao tác hủy. Không gửi thì chỉ hủy.
 - Response là biên lai đã hủy, kèm `reissuedBatch`: `{ "id", "batchNo", "totalAmount" }` hoặc `null`.
-- Trả `409 CONFLICT` và không hủy gì khi biên lai đã hủy, đang có yêu cầu hoàn tiền, tài khoản
+- Trả `409 CONFLICT` và không hủy gì khi biên lai đã hủy, không thuộc đợt thu nào, đang có yêu cầu hoàn tiền, tài khoản
   ngừng hoạt động, hoặc có khoản đang ở đợt chờ khác (thông báo lỗi có mã đợt đó).
 
 # 19.2 Refund APIs
