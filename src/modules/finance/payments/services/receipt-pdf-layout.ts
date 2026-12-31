@@ -93,8 +93,11 @@ function wrapText(text: string, font: PDFFont, size: number, maxWidth: number) {
 const TABLE_LEFT = 32;
 const TABLE_RIGHT = WIDTH - 32;
 const PERIOD_LEFT = 80;
-const CONTENT_LEFT = 254;
-const AMOUNT_LEFT = 434;
+const CONTENT_LEFT = 240;
+const AMOUNT_LEFT = 420;
+// Số tiền từng dòng và tổng cộng dùng chung cột, cùng canh phải tại đây.
+const AMOUNT_RIGHT = TABLE_RIGHT - 14;
+const AMOUNT_WIDTH = AMOUNT_RIGHT - AMOUNT_LEFT - 8;
 const CONTENT_WIDTH = AMOUNT_LEFT - CONTENT_LEFT - 16;
 const COLUMN_HEADERS = [
   { label: "STT", center: (TABLE_LEFT + PERIOD_LEFT) / 2 },
@@ -315,24 +318,23 @@ export async function renderReceiptPdf(data: ReceiptPdfData) {
         });
         lineY += ADJUSTMENT_LINE;
       }
-      text(money(row.fee.amount), TABLE_RIGHT - 14, middle, { align: "right", size: 14, maxWidth: 105 });
+      text(money(row.fee.amount), AMOUNT_RIGHT, middle, { align: "right", size: 14, maxWidth: AMOUNT_WIDTH });
       y += height;
     });
     for (const x of [PERIOD_LEFT, CONTENT_LEFT, AMOUNT_LEFT]) line(x, top, x, bodyBottom);
 
     if (withTotal) {
-      const split = 412;
       path(
         `M${TABLE_LEFT} ${bodyBottom}H${TABLE_RIGHT}V${bottom - r}Q${TABLE_RIGHT} ${bottom} ${TABLE_RIGHT - r} ${bottom}H${TABLE_LEFT + r}Q${TABLE_LEFT} ${bottom} ${TABLE_LEFT} ${bottom - r}Z`,
         { fill: CREAM_DARK },
       );
       line(TABLE_LEFT, bodyBottom, TABLE_RIGHT, bodyBottom);
-      line(split, bodyBottom, split, bottom);
-      text(data.isPartial ? "SỐ TIỀN THU LẦN NÀY" : "TỔNG CỘNG THANH TOÁN", (TABLE_LEFT + split) / 2, bodyBottom + 27, {
+      line(AMOUNT_LEFT, bodyBottom, AMOUNT_LEFT, bottom);
+      text(data.isPartial ? "SỐ TIỀN THU LẦN NÀY" : "TỔNG CỘNG THANH TOÁN", (TABLE_LEFT + AMOUNT_LEFT) / 2, bodyBottom + 27, {
         font: serif, size: 17, align: "center", color: NAVY,
       });
-      text(money(data.amount), (split + TABLE_RIGHT) / 2, bodyBottom + 27.5, {
-        font: serif, size: 19, align: "center", color: RED, maxWidth: TABLE_RIGHT - split - 16,
+      text(money(data.amount), AMOUNT_RIGHT, bodyBottom + 27.5, {
+        font: serif, size: 19, align: "right", color: RED, maxWidth: AMOUNT_WIDTH,
       });
     }
     path(roundedRect(TABLE_LEFT, top, TABLE_RIGHT - TABLE_LEFT, bottom - top, r), { stroke: GOLD, width: 1 });
