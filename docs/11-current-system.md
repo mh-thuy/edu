@@ -35,6 +35,8 @@ Tài liệu này là bản tóm tắt triển khai thực tế sau refactor theo
 - Chi tiết lớp chỉ hiển thị tổng quan; nghiệp vụ học viên nằm ở `/admin/classes/{classId}/students` và học phí nằm ở `/admin/classes/{classId}/tuition`.
 - Trang học phí nhận một kỳ `YYYY-MM`; `Tạo học phí tháng` chỉ tạo các khoản phí. Phương thức thanh toán được chọn ở màn hình thu học phí. Nếu cần gửi thông báo chuyển khoản hàng loạt, nhân viên phải chủ động bấm `Tạo thông báo chuyển khoản` và xác nhận; thao tác này mới tạo payment batch `PENDING`.
 - Tại `Thông báo & đợt thu`, có thể chọn một hoặc nhiều kỳ, hoặc để trống để lấy mọi kỳ. Khi lọc lớp, hệ thống lấy học viên thuộc lớp đó rồi lấy học phí của các em ở mọi lớp; phát hành vẫn tạo batch riêng cho từng học sinh và kỳ. Batch chuyển khoản đang chờ được cập nhật nếu phù hợp; batch đã liên kết với dòng sao kê không bị thay đổi. Khi cập nhật batch, tổng tiền, tài khoản nhận tiền và snapshot notice được cập nhật để PDF/QR mới phản ánh thông tin hiện hành. Có thể chọn học sinh ở danh sách batch đang chờ để xuất các thông báo phù hợp bộ lọc; PDF gộp giữ riêng QR và snapshot tài khoản của từng batch.
+- Tách đợt đang chờ có hai kiểu: `Tách khoản sẽ thanh toán` (chọn khoản, tạo một đợt để thu và một đợt còn lại,
+  rồi mở chi tiết đợt để thu) và `Tách từng khoản riêng`. Đợt cũ bị hủy, QR cũ không còn đúng; xem `02-business-rules.md` §10.4.
 - Không tạo học phí độc lập ngoài enrollment.
 - Enrollment `ACTIVE` và môn `ACTIVE` vẫn tính đủ học phí tháng, không phụ thuộc mức độ tham gia thực tế; enrollment có khoảng tạm nghỉ trong kỳ không phát sinh phí.
 - Có thể tạo học phí cho bất kỳ tháng nào trong thời gian của lớp, không phụ

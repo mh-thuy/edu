@@ -249,6 +249,7 @@ export async function restructurePendingBatches(
     | {
         operation: "SPLIT";
         sourceBatchId: string;
+        selectedFeeIds?: string[];
         reason: string;
         idempotencyKey: string;
       }

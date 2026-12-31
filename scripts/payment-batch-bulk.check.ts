@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   mergeableGroups,
+  splitPreview,
   splittableBatches,
 } from "../src/modules/finance/payments/components/payment-batch-bulk";
 
@@ -20,5 +21,13 @@ assert.deepEqual(
   ["q", "r"],
 );
 assert.deepEqual(splittableBatches([]), []);
+
+const a = (id: string, amount: number) => ({ amount, tuitionFee: { id } });
+const four = [a("1", 390000), a("2", 390000), a("3", 390000), a("4", 200000)];
+const preview = splitPreview(four, ["1", "4"]);
+assert.deepEqual([preview.selectedTotal, preview.restTotal, preview.valid], [590000, 780000, true]);
+assert.deepEqual([preview.selected.length, preview.rest.length], [2, 2]);
+assert.equal(splitPreview(four, []).valid, false);
+assert.equal(splitPreview(four, ["1", "2", "3", "4"]).valid, false);
 
 console.log("payment-batch-bulk: OK");

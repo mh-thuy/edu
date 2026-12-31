@@ -20,10 +20,13 @@ import {
   DialogContent,
   DialogTitle,
   FormControl,
+  FormControlLabel,
   FormHelperText,
   InputLabel,
   MenuItem,
   Paper,
+  Radio,
+  RadioGroup,
   Select,
   Stack,
   Tab,
@@ -49,6 +52,7 @@ import SendOutlinedIcon from "@mui/icons-material/SendOutlined";
 import TaskAltOutlinedIcon from "@mui/icons-material/TaskAltOutlined";
 import TuneOutlinedIcon from "@mui/icons-material/TuneOutlined";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ClassSelectDialog,
   type ClassItem,
@@ -63,7 +67,11 @@ import {
   type MasterSelectValue,
 } from "@/components/shared/forms/MasterSelectField";
 import { ConfirmDialog } from "@/components/shared/dialogs/ConfirmDialog";
-import { mergeableGroups, splittableBatches } from "./payment-batch-bulk";
+import {
+  mergeableGroups,
+  splitPreview,
+  splittableBatches,
+} from "./payment-batch-bulk";
 import { useDisclosure } from "@/hooks/useDisclosure";
 import { useSnackbar } from "@/hooks/useSnackbar";
 import { extractApiErrorMessage, unwrapApiResponse } from "@/lib/api-client";
@@ -100,6 +108,7 @@ type NoticeFilters = {
   studentCode: string | undefined;
   classId: string | undefined;
 };
+type SplitMode = "SELECTED" | "EACH";
 type RestructureMode = "SPLIT" | "MERGE";
 const viewHints: Record<View, string> = {
   UNISSUED:
@@ -262,6 +271,8 @@ export function PaymentBatchManagement() {
   const [bankAccountId, setBankAccountId] = useState("");
   const [restructureMode, setRestructureMode] =
     useState<RestructureMode | null>(null);
+  const [splitMode, setSplitMode] = useState<SplitMode>("SELECTED");
+  const [splitFeeIds, setSplitFeeIds] = useState<string[]>([]);
   const [reason, setReason] = useState("");
   const [bulkMode, setBulkMode] = useState<"MERGE" | "SPLIT" | null>(null);
   const [loading, setLoading] = useState(false);
@@ -276,6 +287,7 @@ export function PaymentBatchManagement() {
   const [isDownloadingNoticePdf, setIsDownloadingNoticePdf] = useState(false);
   const [isDownloadingSelectedNotices, setIsDownloadingSelectedNotices] =
     useState(false);
+  const router = useRouter();
   const { showSuccess, showWarning, showError, Snackbar } = useSnackbar();
   const pendingRestore = useRef<NoticeFilters | null>(null);
   const studentDialog = useDisclosure();
@@ -549,6 +561,9 @@ export function PaymentBatchManagement() {
   const bulkSplitBatches = splittableBatches(selectedBatches);
   const splitTarget =
     selectedBatches.length === 1 ? selectedBatches[0] : undefined;
+  const splitResult = splitPreview(splitTarget?.allocations ?? [], splitFeeIds);
+  const isSelectedSplit =
+    restructureMode === "SPLIT" && splitMode === "SELECTED";
   const selectedBatchStudent = selectedBatches[0]?.student.id;
   const selectedCount =
     view === "UNISSUED" ? selectedFeeIds.length : selectedBatchIds.length;
@@ -631,6 +646,8 @@ export function PaymentBatchManagement() {
 
     setSelectedBatchIds([batch.id]);
     setRestructureMode("SPLIT");
+    setSplitMode("SELECTED");
+    setSplitFeeIds([]);
     setReason("");
     setDialogError("");
   }
@@ -838,6 +855,8 @@ export function PaymentBatchManagement() {
       return;
     }
     setRestructureMode(mode);
+    setSplitMode("SELECTED");
+    setSplitFeeIds([]);
     setReason("");
     setDialogError("");
   }
@@ -855,6 +874,7 @@ export function PaymentBatchManagement() {
           ? {
               operation: "SPLIT" as const,
               sourceBatchId: splitTarget!.id,
+              ...(isSelectedSplit ? { selectedFeeIds: splitFeeIds } : {}),
               reason: reason.trim(),
               idempotencyKey: crypto.randomUUID(),
             }
@@ -868,6 +888,17 @@ export function PaymentBatchManagement() {
       setRestructureMode(null);
       setSelectedBatchIds([]);
       setSelectedStudentIds([]);
+      const paying = result.batches[0];
+      if (isSelectedSplit && paying) {
+        // Mở thẳng đợt cần thu: sau khi tách, đợt này có thể nằm ngoài bộ lọc kỳ của danh sách.
+        router.push(
+          withReturnTo(
+            `/admin/tuition-fees/payment-history/${paying.id}`,
+            noticeReturnPath,
+          ),
+        );
+        return;
+      }
       await load();
       showSuccess(`Đã tạo lại ${result.batches.length} đợt thanh toán`);
     } catch (reasonValue) {
@@ -2181,13 +2212,93 @@ export function PaymentBatchManagement() {
         }
         message={
           restructureMode === "SPLIT"
-            ? "Batch hiện tại sẽ được hủy và tạo lại thành các batch riêng theo từng khoản học phí."
+            ? isSelectedSplit
+              ? "Batch hiện tại sẽ được hủy và tạo lại thành hai batch: khoản sẽ thanh toán và khoản còn lại."
+              : "Batch hiện tại sẽ được hủy và tạo lại thành các batch riêng theo từng khoản học phí."
             : `Các batch đã chọn sẽ được hủy và tạo lại thành một batch tổng ${money(selectedBatchTotal)}.`
         }
         content={
           <Stack spacing={1.5} sx={{ mt: 2 }}>
-            {restructureMode === "SPLIT" && splitTarget && (
+            {restructureMode === "SPLIT" && (
+              <RadioGroup
+                aria-label="Kiểu tách đợt"
+                value={splitMode}
+                onChange={(event) =>
+                  setSplitMode(event.target.value as SplitMode)
+                }
+              >
+                <FormControlLabel
+                  value="SELECTED"
+                  control={<Radio size="small" />}
+                  label="Tách khoản sẽ thanh toán"
+                  disabled={busy}
+                />
+                <FormControlLabel
+                  value="EACH"
+                  control={<Radio size="small" />}
+                  label="Tách từng khoản riêng"
+                  disabled={busy}
+                />
+              </RadioGroup>
+            )}
+            {isSelectedSplit && splitTarget && (
+              <Box>
+                <Typography variant="body2" fontWeight={700}>
+                  Chọn khoản sẽ thanh toán của {splitTarget.batchNo}:
+                </Typography>
+                <Stack>
+                  {splitTarget.allocations.map((allocation) => (
+                    <FormControlLabel
+                      key={allocation.tuitionFee.id}
+                      disabled={busy}
+                      control={
+                        <Checkbox
+                          size="small"
+                          checked={splitFeeIds.includes(
+                            allocation.tuitionFee.id,
+                          )}
+                          onChange={(event) =>
+                            setSplitFeeIds((current) =>
+                              event.target.checked
+                                ? [...current, allocation.tuitionFee.id]
+                                : current.filter(
+                                    (id) => id !== allocation.tuitionFee.id,
+                                  ),
+                            )
+                          }
+                        />
+                      }
+                      label={`${getFeePeriod(
+                        allocation.tuitionFee.billingYear,
+                        allocation.tuitionFee.billingMonth,
+                      )} · ${allocation.tuitionFee.class?.name || "-"}: ${money(allocation.amount)}`}
+                    />
+                  ))}
+                </Stack>
+                <Typography variant="body2" fontWeight={700} sx={{ mt: 1 }}>
+                  Đợt sẽ thanh toán: {splitResult.selected.length} khoản ·{" "}
+                  {money(splitResult.selectedTotal)}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Đợt còn lại: {splitResult.rest.length} khoản ·{" "}
+                  {money(splitResult.restTotal)}
+                </Typography>
+                {splitResult.selected.length > 0 && !splitResult.valid && (
+                  <Typography variant="body2" color="error">
+                    Phải để lại ít nhất một khoản ở đợt còn lại.
+                  </Typography>
+                )}
+              </Box>
+            )}
+            {restructureMode === "SPLIT" && (
               <Alert severity="warning">
+                QR và thông báo cũ sẽ không còn đúng, cần gửi lại thông báo mới.
+                Nếu phụ huynh đã chuyển khoản, hãy import lại sao kê sau khi
+                tách rồi chọn đúng đợt.
+              </Alert>
+            )}
+            {restructureMode === "SPLIT" && !isSelectedSplit && splitTarget && (
+              <Alert severity="info">
                 <Typography variant="body2" fontWeight={700}>
                   Sau khi tách {splitTarget.batchNo}, hệ thống sẽ tạo:
                 </Typography>
@@ -2237,7 +2348,9 @@ export function PaymentBatchManagement() {
           if (!busy) setRestructureMode(null);
         }}
         isLoading={busy}
-        confirmDisabled={!reason.trim()}
+        confirmDisabled={
+          !reason.trim() || (isSelectedSplit && !splitResult.valid)
+        }
       />
       <ConfirmDialog
         open={Boolean(bulkMode)}
