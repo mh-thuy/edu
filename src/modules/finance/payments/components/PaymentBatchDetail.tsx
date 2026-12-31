@@ -19,6 +19,7 @@ import {
   Typography,
 } from "@mui/material";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import ArrowBackOutlinedIcon from "@mui/icons-material/ArrowBackOutlined";
 import PrintOutlinedIcon from "@mui/icons-material/PrintOutlined";
 import RefreshOutlinedIcon from "@mui/icons-material/RefreshOutlined";
@@ -29,6 +30,9 @@ import { DatePickerField } from "@/components/shared/forms/DatePickerField";
 import { useSnackbar } from "@/hooks/useSnackbar";
 import { getVietnamDate } from "@/lib/vietnam-time";
 import { LoadingState } from "@/components/shared/feedback/LoadingState";
+import { withReturnTo } from "@/lib/return-to";
+import { ReissueNoticeField } from "@/modules/finance/receipts/ReissueNoticeField";
+import { hadNotice, type ReissueValue } from "@/modules/finance/receipts/reissue-notice";
 
 type Batch = {
   id: string;
@@ -45,6 +49,8 @@ type Batch = {
   payerName?: string | null;
   paymentContent?: string | null;
   student: { id: string; code: string; fullName: string; phone?: string | null };
+  bankAccountId?: string | null;
+  noticeSnapshot?: unknown;
   bankAccount?: { accountNo: string; accountName: string; bankName: string } | null;
   receipt?: { id: string; receiptNo: string; issuedAt: string; printedAt?: string | null; amount: number } | null;
   createdByUser?: { fullName: string; email: string } | null;
@@ -126,6 +132,9 @@ export function PaymentBatchDetail({
   const [reverseDialogOpen, setReverseDialogOpen] = useState(false);
   const [reverseReason, setReverseReason] = useState("");
   const [reverseReasonError, setReverseReasonError] = useState("");
+  const [reverseError, setReverseError] = useState("");
+  const [reissue, setReissue] = useState<ReissueValue>({ enabled: false, bankAccountId: "" });
+  const router = useRouter();
   const { showSuccess, Snackbar } = useSnackbar();
 
   const load = useCallback(async () => {
@@ -207,27 +216,39 @@ export function PaymentBatchDetail({
       return;
     }
     if (!receiptId) {
-      setError("Không tìm thấy biên lai chi tiết để hoàn tác đợt thanh toán");
+      setReverseError("Không tìm thấy biên lai chi tiết để hoàn tác đợt thanh toán");
       return;
     }
     setReverseReasonError("");
+    setReverseError("");
     setActionLoading(true);
-    setError("");
     try {
       const response = await fetch(`/api/receipts/${receiptId}/cancel`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reason }),
+        body: JSON.stringify({
+          reason,
+          reissueBankAccountId: reissue.enabled ? reissue.bankAccountId : undefined,
+        }),
       });
       if (!response.ok) {
         throw new Error(await extractApiErrorMessage(response, "Không thể hủy ghi nhận thanh toán"));
       }
+      const { reissuedBatch } = await unwrapApiResponse<{
+        reissuedBatch: { id: string } | null;
+      }>(response);
       setReverseDialogOpen(false);
       setReverseReason("");
+      if (reissuedBatch) {
+        router.push(
+          withReturnTo(`/admin/tuition-fees/payment-history/${reissuedBatch.id}`, backHref),
+        );
+        return;
+      }
       await load();
       showSuccess("Đã hủy ghi nhận thanh toán và giải phóng toàn bộ đợt thu");
     } catch (reasonError) {
-      setError(
+      setReverseError(
         reasonError instanceof Error
           ? reasonError.message
           : "Không thể hủy ghi nhận thanh toán",
@@ -355,6 +376,8 @@ export function PaymentBatchDetail({
                   onClick={() => {
                     setReverseReason("");
                     setReverseReasonError("");
+                    setReverseError("");
+                    setReissue({ enabled: hadNotice(batch), bankAccountId: "" });
                     setReverseDialogOpen(true);
                   }}
                   disabled={actionLoading}
@@ -581,6 +604,13 @@ export function PaymentBatchDetail({
               Chỉ dùng khi thanh toán được ghi nhận nhầm và chưa thực nhận tiền.
               Nếu đã nhận tiền và trả lại tiền, hãy dùng luồng hoàn tiền.
             </Alert>
+            {reverseError && <Alert severity="error">{reverseError}</Alert>}
+            <ReissueNoticeField
+              source={batch}
+              value={reissue}
+              onChange={setReissue}
+              disabled={actionLoading}
+            />
             <AppTextField
               autoFocus
               fullWidth
@@ -601,7 +631,9 @@ export function PaymentBatchDetail({
         onConfirm={() => void reverseSuccessfulBatch()}
         onCancel={() => setReverseDialogOpen(false)}
         isLoading={actionLoading}
-        confirmDisabled={!reverseReason.trim()}
+        confirmDisabled={
+          !reverseReason.trim() || (reissue.enabled && !reissue.bankAccountId)
+        }
       />
       {Snackbar}
     </Stack>

@@ -38,7 +38,8 @@
     "test:receipt-pdf": "tsx scripts/receipt-pdf.check.ts",
     "test:payment-batch-split": "tsx scripts/payment-batch-split.check.ts",
     "test:bank-batch-periods": "tsx scripts/bank-batch-periods.check.ts",
-    "test:receipt-cancel-reissue": "tsx scripts/receipt-cancel-reissue.check.ts"
+    "test:receipt-cancel-reissue": "tsx scripts/receipt-cancel-reissue.check.ts",
+    "test:reissue-notice": "tsx scripts/reissue-notice.check.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

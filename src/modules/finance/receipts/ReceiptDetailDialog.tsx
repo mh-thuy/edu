@@ -3,6 +3,7 @@
 import { formatDateTime } from "@/lib/date-format";
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import {
   Alert,
   Box,
@@ -30,6 +31,8 @@ import SchoolOutlinedIcon from "@mui/icons-material/SchoolOutlined";
 import { AppTextField } from "@/components/shared/forms/AppTextField";
 import { extractApiErrorMessage, unwrapApiResponse } from "@/lib/api-client";
 import { LoadingState } from "@/components/shared/feedback/LoadingState";
+import { ReissueNoticeField } from "./ReissueNoticeField";
+import { hadNotice, type ReissueSource, type ReissueValue } from "./reissue-notice";
 
 const money = (value: number) => `${new Intl.NumberFormat("vi-VN").format(value)} ₫`;
 
@@ -46,6 +49,7 @@ type Detail = {
     paymentStatus: string;
     paymentMethod: string;
     transactionReference?: string | null;
+    paymentBatch: ReissueSource;
     refunds: Array<{
       id: string;
       refundNo: string;
@@ -106,6 +110,9 @@ export function ReceiptDetailDialog({ id, onClose, onCancelled }: { id: string; 
   const [cancelReason, setCancelReason] = useState("");
   const [cancelReasonError, setCancelReasonError] = useState("");
   const [cancelLoading, setCancelLoading] = useState(false);
+  const [cancelError, setCancelError] = useState("");
+  const [reissue, setReissue] = useState<ReissueValue>({ enabled: false, bankAccountId: "" });
+  const router = useRouter();
 
   const load = useCallback(() => {
     setError("");
@@ -182,20 +189,25 @@ export function ReceiptDetailDialog({ id, onClose, onCancelled }: { id: string; 
     if (!reason) { setCancelReasonError("Vui lòng nhập lý do hủy"); return; }
     setCancelLoading(true);
     setCancelReasonError("");
-    setError("");
+    setCancelError("");
     try {
       const response = await fetch(`/api/receipts/${id}/cancel`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reason }),
+        body: JSON.stringify({ reason, reissueBankAccountId: reissue.enabled ? reissue.bankAccountId : undefined }),
       });
       if (!response.ok) throw new Error(await extractApiErrorMessage(response, "Không thể hủy ghi nhận thanh toán"));
+      const { reissuedBatch } = await unwrapApiResponse<{ reissuedBatch: { id: string } | null }>(response);
       setCancelDialogOpen(false);
       setCancelReason("");
+      if (reissuedBatch) {
+        router.push(`/admin/tuition-fees/payment-history/${reissuedBatch.id}`);
+        return;
+      }
       await load();
       onCancelled?.();
     } catch (reasonError) {
-      setError(reasonError instanceof Error ? reasonError.message : "Không thể hủy ghi nhận thanh toán");
+      setCancelError(reasonError instanceof Error ? reasonError.message : "Không thể hủy ghi nhận thanh toán");
     } finally { setCancelLoading(false); }
   }
 
@@ -265,7 +277,7 @@ export function ReceiptDetailDialog({ id, onClose, onCancelled }: { id: string; 
                   <Button variant="outlined" startIcon={<DownloadOutlinedIcon />} href={`/api/tuition-receipts/${id}/pdf`}>Tải PDF</Button>
                   <Button variant="outlined" startIcon={<PrintOutlinedIcon />} href={`/api/tuition-receipts/${id}/pdf?inline=1`} target="_blank" rel="noopener noreferrer">Mở để in</Button>
                   {data.payment.paymentStatus === "SUCCESS" && !activeRefund && <>
-                    <Button variant="outlined" color="error" onClick={() => { setCancelReason(""); setCancelReasonError(""); setCancelDialogOpen(true); }} disabled={refundLoading || cancelLoading}>Hủy ghi nhận nhầm</Button>
+                    <Button variant="outlined" color="error" onClick={() => { setCancelReason(""); setCancelReasonError(""); setCancelError(""); setReissue({ enabled: hadNotice(data.payment.paymentBatch), bankAccountId: "" }); setCancelDialogOpen(true); }} disabled={refundLoading || cancelLoading}>Hủy ghi nhận nhầm</Button>
                     <Button variant="outlined" color="warning" onClick={() => setRefundDialog("CREATE")} disabled={refundLoading || cancelLoading}>Tạo yêu cầu hoàn tiền</Button>
                   </>}
                   {activeRefund?.status === "PENDING" && <Button variant="outlined" color="warning" onClick={() => void approveRefund()} disabled={refundLoading}>Duyệt hoàn tiền</Button>}
@@ -299,12 +311,14 @@ export function ReceiptDetailDialog({ id, onClose, onCancelled }: { id: string; 
         <DialogContent dividers>
           <Stack spacing={2}>
             <Alert severity="warning">Chỉ dùng khi thanh toán được ghi nhận nhầm và chưa thực nhận tiền. Nếu biên lai thuộc một đợt thu, toàn bộ đợt sẽ được hoàn tác. Trường hợp đã nhận tiền và trả lại tiền, hãy dùng luồng hoàn tiền.</Alert>
+            {cancelError && <Alert severity="error">{cancelError}</Alert>}
+            <ReissueNoticeField source={data?.payment.paymentBatch} value={reissue} onChange={setReissue} disabled={cancelLoading} />
             <AppTextField fullWidth required multiline minRows={3} label="Lý do hủy" value={cancelReason} onChange={(event) => { setCancelReason(event.target.value); if (event.target.value.trim()) setCancelReasonError(""); }} error={Boolean(cancelReasonError)} helperText={cancelReasonError || "Tối đa 500 ký tự"} inputProps={{ maxLength: 500 }} />
           </Stack>
         </DialogContent>
         <DialogActions>
           <Button variant="outlined" onClick={() => setCancelDialogOpen(false)} disabled={cancelLoading}>Quay lại</Button>
-          <Button variant="contained" color="error" onClick={() => void cancelReceipt()} disabled={cancelLoading || !cancelReason.trim()}>{cancelLoading ? "Đang hủy..." : "Xác nhận hủy"}</Button>
+          <Button variant="contained" color="error" onClick={() => void cancelReceipt()} disabled={cancelLoading || !cancelReason.trim() || (reissue.enabled && !reissue.bankAccountId)}>{cancelLoading ? "Đang hủy..." : "Xác nhận hủy"}</Button>
         </DialogActions>
       </Dialog>
     </>

@@ -26,6 +26,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
             paymentStatus: true,
             paymentMethod: true,
             transactionReference: true,
+            paymentBatch: { select: { bankAccountId: true, noticeSnapshot: true } },
             refunds: {
               orderBy: { createdAt: "desc" },
               select: {

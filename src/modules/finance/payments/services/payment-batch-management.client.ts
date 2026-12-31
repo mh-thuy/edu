@@ -40,6 +40,7 @@ export type PendingBatch = {
 
 export type NoticeBankAccount = {
   id: string;
+  bankCode: string;
   bankName: string;
   accountNo: string;
   accountName: string;
