@@ -822,6 +822,9 @@ Khi hủy, nhân viên có thể phát hành lại thông báo học phí trong 
 - Nếu tài khoản nhận tiền ngừng hoạt động hoặc có khoản đang ở đợt chờ khác thì từ chối
   toàn bộ thao tác, biên lai vẫn còn hiệu lực.
 
+Danh sách chưa phát gồm mọi khoản còn nợ không nằm trong đợt `PENDING` nào, kể cả khoản có
+đợt cũ đã hủy hoặc đã thu một phần.
+
 ---
 
 ## 12.5 Refund Rules

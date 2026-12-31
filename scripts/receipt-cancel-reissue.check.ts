@@ -6,6 +6,7 @@ import {
   createPaymentBatch,
   lockStudentRows,
 } from "../src/modules/finance/payments/services/payment-batch.service";
+import { TuitionService } from "../src/modules/finance/tuition/services/tuition.service";
 import { cancelTuitionReceipt } from "../src/modules/finance/receipts/services/receipt-cancellation.service";
 
 // Kiểm tra: hủy biên lai kèm phát hành lại thông báo học phí.
@@ -121,6 +122,20 @@ async function main() {
   const conflict = (message: RegExp) => (error: unknown) =>
     error instanceof ConflictError && message.test(error.message);
 
+  // Đúng truy vấn của tab "Chưa phát".
+  const unissued = async (studentCode: string) =>
+    (
+      await TuitionService.listFees({
+        studentCode,
+        statuses: ["UNPAID", "PARTIAL", "OVERDUE"],
+        unissuedOnly: true,
+        page: 1,
+        pageSize: 100,
+      })
+    ).items
+      .map((fee) => fee.id)
+      .sort();
+
   const cases: Array<[name: string, run: () => Promise<void>]> = [
     ["không gửi tài khoản: giữ hành vi cũ", async () => {
       const s = await scenario();
@@ -150,6 +165,15 @@ async function main() {
         where: { entityId: batch.id, action: "REISSUED" },
       });
       assert.equal(log?.reason, "test");
+    }],
+    ["tab Chưa phát: có khoản đã hủy thu, không có khoản đang chờ", async () => {
+      const s = await scenario();
+      assert.deepEqual(await unissued(s.student.code), []);
+      await s.cancel();
+      assert.deepEqual(await unissued(s.student.code), s.fees.map((fee) => fee.id).sort());
+      const reissued = await scenario();
+      await reissued.cancel(reissued.bank.id);
+      assert.deepEqual(await unissued(reissued.student.code), []);
     }],
     ["thu một phần rồi hủy: đợt mới bằng số còn nợ", async () => {
       const b = await base();

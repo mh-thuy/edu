@@ -153,7 +153,14 @@ export class TuitionService {
           ? searchFilter
           : {}),
       ...(params.billingType ? { billingType: params.billingType } : {}),
-      ...(params.unissuedOnly ? { paymentAllocations: { none: {} } } : {}),
+      // A fee whose batches were all cancelled or settled has no live notice, so it can be issued again.
+      ...(params.unissuedOnly
+        ? {
+            paymentAllocations: {
+              none: { paymentBatch: { status: PaymentBatchStatus.PENDING } },
+            },
+          }
+        : {}),
       ...(params.studentCode || params.studentClassId
         ? {
             student: {
