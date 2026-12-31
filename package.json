@@ -34,7 +34,8 @@
     "test:date-format": "tsx scripts/date-format.check.ts",
     "test:date-format-guard": "tsx scripts/date-format-guard.check.ts",
     "test:tuition-adjustment": "tsx scripts/tuition-adjustment.check.ts",
-    "test:tuition-adjustment-service": "tsx scripts/tuition-adjustment-service.check.ts"
+    "test:tuition-adjustment-service": "tsx scripts/tuition-adjustment-service.check.ts",
+    "test:receipt-pdf": "tsx scripts/receipt-pdf.check.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

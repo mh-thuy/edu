@@ -8,6 +8,7 @@ import {
   saveTuitionReceiptSnapshot,
   toFeeSnapshot,
 } from "@/modules/finance/payments/services/payment-document-snapshot";
+import { buildReceiptFeeContent } from "@/modules/finance/payments/services/receipt-pdf-data";
 import { renderReceiptPdf } from "@/modules/finance/payments/services/receipt-pdf-layout";
 
 const displayReceiverName = (receiverName: string | null | undefined, student: { fullName: string }) => {
@@ -84,32 +85,13 @@ async function generateTuitionReceiptPdfWithClient(
   if (!parsedSnapshot) {
     await saveTuitionReceiptSnapshot(client, receipt.id, snapshot);
   }
-  const fee = snapshot.tuitionFee;
-  const receiptFinalAmount = "finalAmount" in fee
-    ? Number(fee.finalAmount)
-    : Number(receipt.amount);
-  const receiptPayableAmount = "payableAmount" in fee
-    ? Number(fee.payableAmount)
-    : Number(receipt.amount);
-  const isPartialReceipt = receiptPayableAmount < receiptFinalAmount;
-  const adjustments = isPartialReceipt
-    ? []
-    : [
-        ...(Number(fee.discountAmount) > 0
-          ? [{ label: "Giảm giá", amount: Number(fee.discountAmount), negative: true }]
-          : []),
-        ...(Number(fee.additionalAmount) > 0
-          ? [{ label: "Phụ thu", amount: Number(fee.additionalAmount) }]
-          : []),
-      ];
+  const receiptAmount = Number(receipt.amount);
   const pdfBuffer = await renderReceiptPdf({
     receiptNo: receipt.receiptNo,
     collectedAt: receipt.payment.paymentDate,
-    student,
-    fees: [{ label: `${fee.feeNo} — ${fee.className || "Chưa có lớp"}`, adjustments }],
-    amount: receipt.amount.toString(),
-    amountLabel: isPartialReceipt ? "SỐ TIỀN THU LẦN NÀY" : "TỔNG CỘNG",
-    paymentMethod: receipt.payment.paymentMethod,
+    studentName: student.fullName,
+    amount: receiptAmount,
+    ...(await buildReceiptFeeContent(client, [snapshot.tuitionFee], receiptAmount)),
   });
   const printedAt = markPrinted ? new Date() : null;
   if (printedAt) {

@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { ConflictError, NotFoundError } from "@/lib/errors";
 import { auditFields, type AuditContext } from "@/lib/audit";
+import { buildReceiptFeeContent } from "./receipt-pdf-data";
 import { renderReceiptPdf } from "./receipt-pdf-layout";
 import {
   getPaymentBatchReceiptSnapshot,
@@ -97,33 +98,12 @@ async function generatePaymentBatchReceiptPdfWithClient(
   if (!parsedSnapshot) {
     await savePaymentBatchReceiptSnapshot(client, receipt.id, snapshot);
   }
-  const fees = snapshot.fees;
-
   const pdfBuffer = await renderReceiptPdf({
     receiptNo: receipt.receiptNo,
     collectedAt: receipt.paymentBatch.paymentDate,
-    student,
-    fees: fees.map((allocation) => {
-      const payableAmount = Number(allocation.payableAmount ?? allocation.finalAmount);
-      const isPartialReceipt = payableAmount < Number(allocation.finalAmount);
-      return {
-        label: `${allocation.feeNo} — ${allocation.className || "Chưa có lớp"}`,
-        amount: payableAmount,
-        adjustments: isPartialReceipt
-          ? []
-          : [
-              ...(Number(allocation.discountAmount) > 0
-                ? [{ label: "Giảm giá", amount: Number(allocation.discountAmount), negative: true }]
-                : []),
-              ...(Number(allocation.additionalAmount) > 0
-                ? [{ label: "Phụ thu", amount: Number(allocation.additionalAmount) }]
-                : []),
-            ],
-      };
-    }),
-    amount: receipt.amount.toString(),
-    paymentMethod: receipt.paymentBatch.paymentMethod,
-    paymentReference: receipt.paymentBatch.bankTransactionNo ?? receipt.paymentBatch.transactionReference,
+    studentName: student.fullName,
+    amount: Number(receipt.amount),
+    ...(await buildReceiptFeeContent(client, snapshot.fees)),
   });
   const printedAt = markPrinted ? new Date() : null;
   if (printedAt) {
